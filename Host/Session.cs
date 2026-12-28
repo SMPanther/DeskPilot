@@ -140,9 +140,14 @@ public sealed class Session : IAsyncDisposable
             var name = Regex.Replace(req.Name ?? "", @"[^\p{L}\p{N} _-]", "").Trim();
             if (name.Length == 0) name = "Android";
             name = name[..Math.Min(name.Length, 40)];
+            log("Pairing request received from " + name + ". Compare the six digits on both devices.");
             bool yes = await consent("Pair " + name + "?", "Match this number on your phone before approving.\n\n" + req.Code +
                 "\n\nThis phone will have the enabled permissions for up to 8 hours, or until you stop sharing.");
-            if (!yes || stopped != 0 || Locked || ctx.RequestAborted.IsCancellationRequested) return Results.StatusCode(403);
+            if (!yes || stopped != 0 || Locked || ctx.RequestAborted.IsCancellationRequested)
+            {
+                log("Pairing ended. Use New pairing code to try again.");
+                return Results.StatusCode(403);
+            }
             var c = new Client { Name = name, Token = Secret(), Expires = DateTimeOffset.UtcNow.AddHours(8), Inbox = new(root, cache, log) };
             clients[c.Token] = c;
             log("Paired " + name);

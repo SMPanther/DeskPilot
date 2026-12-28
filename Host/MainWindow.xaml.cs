@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -14,10 +12,6 @@ namespace DeskPilot;
 
 public partial class MainWindow : Window
 {
-    record Network(string Label, NetworkInterface Adapter, IPAddress Address)
-    {
-        public override string ToString() => Label;
-    }
     private readonly string inbox = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "BlinkDrop");
     private readonly string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskPilot", "Transfers");
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -27,6 +21,7 @@ public partial class MainWindow : Window
     private Session? session;
     private bool closing, busy;
     private string lastClients = "", lastInvite = "";
+    private static readonly Brush Warning = ColorOf("#FFCE96");
     private int page;
     public MainWindow()
     {
@@ -58,16 +53,7 @@ public partial class MainWindow : Window
     void Reload()
     {
         Networks.Items.Clear();
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback))
-        {
-            foreach (var address in nic.GetIPProperties().UnicastAddresses.Select(x => x.Address).Where(x => x.AddressFamily == AddressFamily.InterNetwork))
-            {
-                var b = address.GetAddressBytes();
-                bool vpn = b[0] == 100 && b[1] >= 64 && b[1] < 128;
-                if (!vpn && b[0] != 10 && !(b[0] == 192 && b[1] == 168) && !(b[0] == 172 && b[1] >= 16 && b[1] <= 31)) continue;
-                Networks.Items.Add(new Network($"{(vpn ? "VPN  ·  " : "")}{nic.Name}   ·   {address}", nic, address));
-            }
-        }
+        foreach (var option in NetworkPicker.Available()) Networks.Items.Add(option);
         if (Networks.Items.Count > 0) Networks.SelectedIndex = 0;
         else Guide.Text = "Connect to Wi-Fi, Ethernet or a private VPN, then refresh.";
         StartButton.IsEnabled = Networks.Items.Count > 0;
@@ -100,8 +86,16 @@ public partial class MainWindow : Window
     Task<bool> Prompt(string title, string message) => Dispatcher.InvokeAsync(() =>
     {
         if (closing || session == null) return false;
-        Flash();
-        return MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        bool previous = Topmost;
+        try
+        {
+            // Keep the owned decision visible even if Windows prevented foreground activation.
+            Flash();
+            Topmost = true;
+            return MessageBox.Show(this, message, title, MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        }
+        finally { Topmost = previous; }
     }).Task;
     async void Start(object sender, RoutedEventArgs e)
     {
@@ -110,7 +104,7 @@ public partial class MainWindow : Window
         {
             session.Rotate(); Update(); Log("A new invitation is ready for 10 minutes."); return;
         }
-        if (Networks.SelectedItem is not Network selection) return;
+        if (Networks.SelectedItem is not NetworkPicker.Option selection) return;
         busy = true; StartButton.IsEnabled = false;
         Session? host = null;
         try
@@ -121,7 +115,7 @@ public partial class MainWindow : Window
             session = host;
             ChangeRights(this, new RoutedEventArgs());
             Networks.IsEnabled = false;
-            Log("Listening on " + selection.Address + " · TCP " + host.Port + ". Only approve the code shown on your device.");
+            Log("Listening on " + selection.Address + " · TCP " + host.Port + ". To switch networks, stop sharing first.");
             RenderFiles(); Update();
         }
         catch (Exception ex)
@@ -192,8 +186,20 @@ public partial class MainWindow : Window
         StopButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
         StartButton.Content = live ? "New pairing code" : "Start pairing";
         PairHeader.Text = invite != "" ? "Scan with DeskPilot" : live ? "Ready to connect" : "Connect your phone";
-        if (Networks.Items.Count > 0) Guide.Text = invite != "" ? $"Open the Android scanner. Expires in {(host!.Until - DateTimeOffset.UtcNow):mm\\:ss}." :
-            live ? "Create a new code to add another phone." : "Choose the network your phone can reach.";
+        if (Networks.SelectedItem is NetworkPicker.Option choice)
+        {
+            bool virtualOnly = choice.Type == NetworkPicker.Kind.VirtualOnly;
+            Guide.Foreground = virtualOnly ? Warning : (Brush)FindResource("Muted");
+            if (live && host!.Locked) Guide.Text = "Unlock this PC before pairing.";
+            else if (live && !host!.Available) Guide.Text = "Request received. Check the approval window.";
+            else if (virtualOnly) Guide.Text = live
+                ? "Virtual adapter. Stop sharing and select Wi-Fi to pair a phone."
+                : "Virtual adapter. Most phones need Wi-Fi or Ethernet instead.";
+            else if (invite != "") Guide.Text = $"Waiting on {choice.Address}   ·   {(host!.Until - DateTimeOffset.UtcNow):mm\\:ss} left";
+            else if (live) Guide.Text = "Create a new code to add another phone.";
+            else if (choice.Type == NetworkPicker.Kind.Vpn) Guide.Text = "Connect your phone to the same private VPN.";
+            else Guide.Text = "Use the same network as your phone.";
+        }
         if (invite != lastInvite)
         {
             Qr.Source = invite != "" ? Code(invite) : null;

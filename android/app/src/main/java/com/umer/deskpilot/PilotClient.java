@@ -144,8 +144,23 @@ final class PilotClient {
             .build();
   }
 
-  void login(String key, String model, String code) throws Exception {
-    JSONObject session = post("/pair", object("key", key, "name", model, "code", code));
+  void login(String key, String model, String code, Runnable onSent) throws Exception {
+    // Post the comparison digits to the UI only after TLS validation and sending the request.
+    OkHttpClient loginClient =
+        http.newBuilder()
+            .eventListener(
+                new okhttp3.EventListener() {
+                  @Override
+                  public void requestBodyEnd(Call call, long bytes) {
+                    if (!closed && !call.isCanceled()) onSent.run();
+                  }
+                })
+            .build();
+    var payload = object("key", key, "name", model, "code", code);
+    Call login =
+        loginClient.newCall(
+            request("/pair").post(RequestBody.create(payload.toString(), JSON)).build());
+    JSONObject session = read(login);
     token = session.getString("token");
     name = session.getString("name");
     expires = session.getLong("expires");

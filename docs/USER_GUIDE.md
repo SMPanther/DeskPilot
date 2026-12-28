@@ -55,6 +55,15 @@ The host has no automatic startup, background installation or built-in internet 
 
 ## Troubleshooting
 
+### No approval appears on the PC
+
+1. Check the address above the QR code on Windows. A VirtualBox host-only network usually cannot be reached from your phone. DeskPilot 1.0.1 prefers Wi-Fi or Ethernet with a gateway.
+2. If the wrong adapter is selected, click **Stop sharing** to unlock the selector. This ends existing sessions. Pick your Wi-Fi or Ethernet adapter, then click **Start pairing**.
+3. Cancel the old Android request and scan the new code. The PC address on Android should match the selected address on Windows. If you use a private VPN, choose its address and keep both devices connected.
+4. Check **Activity** in the Windows app. A pairing request is logged when it reaches the approval step. On Android 1.0.0 the six digits could appear before a connection succeeded. Android 1.0.1 waits until it sends the request over a verified connection.
+
+### Other connection problems
+
 | Symptom | What to check |
 | --- | --- |
 | No adapter appears | Connect the PC to a network and choose **Connection → Refresh network list**. DeskPilot uses private IPv4 addresses. |

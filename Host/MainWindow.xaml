@@ -81,7 +81,7 @@
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock Style="{StaticResource Hint}" Margin="10,0" Text="WINDOWS HOST" FontSize="11" FontWeight="SemiBold"/>
       <TextBlock Margin="10,6,2,3" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" x:Name="Machine"/>
-      <TextBlock Margin="10,0" Style="{StaticResource Hint}" Text="DeskPilot  1.0"/>
+      <TextBlock Margin="10,0" Style="{StaticResource Hint}" Text="DeskPilot  1.0.1"/>
     </StackPanel>
     <StackPanel x:Name="MenuButtons">
      <Button Tag="0" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource Symbol}"/><TextBlock Text="Overview"/></StackPanel></Button>
@@ -189,7 +189,7 @@
    <ScrollViewer Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel>
     <Border Style="{StaticResource Card}"><StackPanel>
      <TextBlock Style="{StaticResource Heading}" Text="Choose how you connect"/>
-     <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="On the same network, select your Ethernet, Wi-Fi or hotspot address in Overview. If Windows prompts you, allow DeskPilot on your trusted private network."/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="In Overview, select the Wi-Fi, Ethernet or hotspot address that your phone can reach. Avoid host-only adapters such as VirtualBox. To change the address, stop sharing first, then start pairing and scan the new code. If Windows prompts you, allow DeskPilot on your trusted private network."/>
      <TextBlock Style="{StaticResource Hint}" Text="Away from home, connect both devices to the same private VPN, such as Tailscale. Select the VPN address on this PC and pair before leaving. Keep the PC awake and DeskPilot open. Do not forward the port to the public internet."/>
      <Button Click="Refresh" Margin="0,18,0,0" Content="Refresh network list" HorizontalAlignment="Left"/>
     </StackPanel></Border>

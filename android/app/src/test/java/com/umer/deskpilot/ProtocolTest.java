@@ -53,10 +53,15 @@ public class ProtocolTest {
     var other =
         new PilotClient(
             new PilotClient.Invitation(pairing.ip(), pairing.port(), "0".repeat(64), ""));
-    assertThrows(SSLException.class, () -> other.get("/state"));
+    var sent = new java.util.concurrent.atomic.AtomicInteger();
+    assertThrows(
+        SSLException.class,
+        () -> other.login(pairing.key(), "Phone", "000000", sent::incrementAndGet));
+    assertEquals(0, sent.get());
     other.close();
     var api = new PilotClient(pairing);
-    api.login(pairing.key(), "Android integration", "806502");
+    api.login(pairing.key(), "Android integration", "806502", sent::incrementAndGet);
+    assertEquals(1, sent.get());
     var state = api.get("/state");
     assertTrue(state.getJSONObject("rights").getBoolean("files"));
     assertFalse(state.getJSONObject("rights").getBoolean("input"));

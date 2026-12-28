@@ -40,6 +40,8 @@ You need both apps. Start DeskPilot on the PC and use your phone to scan the pai
 3. Compare the six digits on both devices before approving. Enable only the permissions you need in **Overview**.
 4. Open **Remote** for desktop controls or **BlinkDrop** to send and receive files. Click **Stop sharing** on Windows when you finish.
 
+**No approval window?** In Windows Overview, click **Stop sharing**, select the Wi-Fi or Ethernet adapter your phone can reach and start pairing again. Scan the new code. [Troubleshoot pairing](docs/USER_GUIDE.md#no-approval-appears-on-the-pc).
+
 **Away from home?** Connect both devices to the same private VPN, select the VPN address on Windows, then pair before leaving. Keep the PC awake and DeskPilot open. Each pairing lasts up to eight hours. See the [connection guide](docs/USER_GUIDE.md#networks).
 
 ## What you can do

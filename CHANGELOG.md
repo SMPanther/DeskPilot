@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.1](https://github.com/SMPanther/DeskPilot/releases/tag/v1.0.1)
+
+- Prefer Wi-Fi and Ethernet with a gateway over virtual host-only adapters. Keep private VPN addresses selectable.
+- Show the listening address and bring incoming approval requests to the front on Windows. The Activity tab records when a request arrives without recording the six digits.
+- Show the Android comparison code only after sending the request over the verified connection. Distinguish unreachable addresses from expired invitations and declined requests.
+
 ## [1.0.0](https://github.com/SMPanther/DeskPilot/releases/tag/v1.0.0)
 
 DeskPilot’s first public release pairs a Windows x64 computer with an Android phone or tablet.

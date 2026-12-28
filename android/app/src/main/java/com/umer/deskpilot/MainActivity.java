@@ -328,10 +328,12 @@ public final class MainActivity extends Remote {
     String code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
     var p = box(null, false, 0);
     pad(p, 22, 15);
-    var number = label(p, code, 37, MINT, true, 0);
+    var number = label(p, "", 37, MINT, true, 0);
+    number.setVisibility(View.GONE);
     number.setLetterSpacing(.13f);
     number.setGravity(Gravity.CENTER);
-    hint(p, "Approve only if the same number appears on your PC.");
+    var progress =
+        hint(p, "Connecting to your PC… The six digits will appear when the request is sent.");
     AlertDialog modal =
         new AlertDialog.Builder(this)
             .setTitle("Check " + invite.ip())
@@ -356,7 +358,20 @@ public final class MainActivity extends Remote {
     net.execute(
         () -> {
           try {
-            candidate.login(invite.key(), Build.MODEL, code);
+            candidate.login(
+                invite.key(),
+                Build.MODEL,
+                code,
+                () ->
+                    ui.post(
+                        () -> {
+                          if (candidate != pairing || !waiting || isDestroyed()) return;
+                          number.setText(code);
+                          number.setVisibility(View.VISIBLE);
+                          progress.setText(
+                              "Request sent. Approve only if the same six digits appear on your"
+                                  + " PC.");
+                        }));
             ui.post(
                 () -> {
                   if (!waiting || candidate != pairing || isDestroyed()) {
@@ -387,15 +402,38 @@ public final class MainActivity extends Remote {
                   waiting = false;
                   modal.dismiss();
                   pairing = null;
-                  String message =
-                      e instanceof PilotClient.Failure
-                          ? "The invitation expired, was used or was declined. Generate a new"
-                              + " pairing code."
-                          : e instanceof SSLException
-                              ? "Check the PC identity and date on both devices, then create a new"
-                                  + " code."
-                              : "Check the selected network, VPN and Windows firewall. Generate a"
-                                  + " fresh code if the PC already showed the approval prompt.";
+                  String message;
+                  if (e instanceof PilotClient.Failure failure) {
+                    message =
+                        switch (failure.code) {
+                          case 401 ->
+                              "That invitation has expired or was already used. Click New pairing"
+                                  + " code and scan again.";
+                          case 403 ->
+                              "The PC declined or cancelled this request. Generate a new pairing"
+                                  + " code to try again.";
+                          case 409 ->
+                              "Unlock the PC, close any pending approval and make sure fewer than"
+                                  + " four devices are paired.";
+                          default -> failure.getMessage();
+                        };
+                  } else if (e instanceof SSLException) {
+                    message =
+                        "The PC identity could not be verified. Check the time on both devices and"
+                            + " generate a fresh code on Windows.";
+                  } else if (number.getVisibility() != View.VISIBLE) {
+                    message =
+                        "Couldn’t reach "
+                            + invite.ip()
+                            + ". On Windows, click Stop sharing. Choose the Wi-Fi or Ethernet"
+                            + " address your phone can reach, then Start pairing and scan again."
+                            + " Avoid host-only adapters. For VPN use, connect both devices and"
+                            + " select the VPN address.";
+                  } else {
+                    message =
+                        "The connection ended while awaiting approval. Open DeskPilot on the PC and"
+                            + " check Activity. Generate a new code before trying again.";
+                  }
                   new AlertDialog.Builder(this)
                       .setTitle("Couldn’t pair")
                       .setMessage(message)

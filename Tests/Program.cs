@@ -4,6 +4,13 @@ using System.Security.Cryptography;
 using DeskPilot;
 using System.Text.Json;
 
+if (args.Contains("--check-network"))
+{
+    var selected = NetworkPicker.Available().FirstOrDefault();
+    Console.WriteLine("Preferred adapter type: " + selected?.Type);
+    Console.WriteLine("Has local gateway: " + selected?.Gateway);
+    return;
+}
 var root = Directory.CreateTempSubdirectory("DeskPilot-tests-").FullName;
 var folder = Path.Combine(root, "received");
 void Check(bool ok, string label)
@@ -11,10 +18,29 @@ void Check(bool ok, string label)
     if (!ok) throw new Exception(label);
     Console.WriteLine("PASS  " + label);
 }
+void CheckNetworkOrder()
+{
+    const System.Net.NetworkInformation.NetworkInterfaceType wifi = System.Net.NetworkInformation.NetworkInterfaceType.Wireless80211;
+    const System.Net.NetworkInformation.NetworkInterfaceType ethernet = System.Net.NetworkInformation.NetworkInterfaceType.Ethernet;
+    var physical = NetworkPicker.Classify(wifi, "Wireless LAN", IPAddress.Parse("192.168.10.12"), true);
+    var hostOnly = NetworkPicker.Classify(ethernet, "VirtualBox Host-Only Ethernet Adapter", IPAddress.Parse("192.168.88.1"), false);
+    var vpn = NetworkPicker.Classify(ethernet, "Tailscale", IPAddress.Parse("100.88.1.2"), false);
+    Check(physical == NetworkPicker.Kind.Wifi && hostOnly == NetworkPicker.Kind.VirtualOnly &&
+        NetworkPicker.Priority(physical.Value, true) < NetworkPicker.Priority(hostOnly.Value, false),
+        "Routed Wi-Fi takes priority over a host-only adapter");
+    Check(NetworkPicker.Priority(NetworkPicker.Kind.Lan, true) < NetworkPicker.Priority(NetworkPicker.Kind.Wifi, false),
+        "Routed Ethernet takes priority over disconnected Wi-Fi routes");
+    Check(vpn == NetworkPicker.Kind.Vpn && NetworkPicker.Priority(vpn.Value, false) < NetworkPicker.Priority(hostOnly!.Value, false),
+        "VPN stays selectable before virtual-only networks");
+    Check(NetworkPicker.Classify(wifi, "Wireless LAN", IPAddress.Parse("203.0.113.9"), true) == null,
+        "No public address added");
+}
+CheckNetworkOrder();
 var approved = false;
 string note = "";
+var activity = new System.Collections.Concurrent.ConcurrentQueue<string>();
 await using var host = new Session(IPAddress.Loopback, null, folder, root,
-    (title, detail) => Task.FromResult(approved && detail.Contains("806502")), _ => { }, (_, msg) => note = msg, 0);
+    (title, detail) => Task.FromResult(approved && detail.Contains("806502")), activity.Enqueue, (_, msg) => note = msg, 0);
 await host.StartAsync();
 using var handler = new HttpClientHandler();
 handler.ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert != null &&
@@ -23,6 +49,8 @@ using var client = new HttpClient(handler) { BaseAddress = new Uri("https://127.
 Task<HttpResponseMessage> Pair(string key) => client.PostAsJsonAsync("/pair", new PairRequest(key, "DeskPilot test", "806502"));
 Check((await client.GetAsync("/state")).StatusCode == HttpStatusCode.Unauthorized, "Unpaired requests require authorization");
 Check((await Pair(host.Invite.Split("key=")[1])).StatusCode == HttpStatusCode.Forbidden, "Host denial respected");
+Check(activity.Any(s => s.StartsWith("Pairing request received")) && activity.All(s => !s.Contains("806502")),
+    "Request arrival is recorded without the six digits");
 host.Rotate(); approved = true;
 var key = host.Invite.Split("key=")[1];
 var res = await Pair(key);
