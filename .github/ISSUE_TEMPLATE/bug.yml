@@ -1,0 +1,52 @@
+name: Bug report
+description: Report a problem with the Windows host, Android app or BlinkDrop.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Remove pairing codes, IP addresses, personal files and clipboard contents. Use [private reporting](https://github.com/SMPanther/DeskPilot/security/advisories/new) for security issues."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Pairing or connection
+        - Remote desktop or input
+        - Audio or media
+        - BlinkDrop
+        - Clipboard
+        - Dashboard or power
+        - Installation or build
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: App and operating system versions
+      placeholder: "DeskPilot 1.0.0, Windows 11 x64, Android 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - Local Wi-Fi or Ethernet
+        - Hotspot
+        - Private VPN
+        - Not connected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the relevant Windows permission settings.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true

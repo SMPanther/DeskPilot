@@ -1,0 +1,207 @@
+<Window x:Class="DeskPilot.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="DeskPilot" Width="1120" Height="770" MinWidth="950" MinHeight="690" WindowStartupLocation="CenterScreen" Background="#0C1220" Foreground="#F4F7FF" FontFamily="Segoe UI" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Muted" Color="#A4B2CD"/>
+  <SolidColorBrush x:Key="Mint" Color="#67E6C1"/>
+  <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="FontSize" Value="14"/></Style>
+  <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="21"/></Style>
+  <Style x:Key="Heading" TargetType="TextBlock"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="#151E30"/><Setter Property="BorderBrush" Value="#29344A"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="17"/><Setter Property="Padding" Value="22"/></Style>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#EBF0FF"/><Setter Property="FontSize" Value="14"/><Setter Property="Background" Value="#263652"/>
+   <Setter Property="Padding" Value="16,10"/><Setter Property="MinHeight" Value="39"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+   <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border>
+   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.8"/></Trigger>
+   <Trigger Property="IsPressed" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.55"/></Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Back" Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Margin" Value="0,3"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Height" Value="47"/><EventSetter Event="Click" Handler="Navigate"/></Style>
+  <Style x:Key="Symbol" TargetType="TextBlock"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="19"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,13,0"/></Style>
+  <Style TargetType="CheckBox">
+    <Setter Property="FontSize" Value="14"/><Setter Property="Margin" Value="0,7"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+     <DockPanel><Border DockPanel.Dock="Right" x:Name="Track" CornerRadius="12" Background="#34435E" Width="42" Height="24">
+      <Ellipse Width="16" Height="16" Fill="#FAFAFF" Margin="4" HorizontalAlignment="Left" x:Name="Dot"/></Border>
+      <ContentPresenter VerticalAlignment="Center" TextBlock.Foreground="#E8EEFF"/></DockPanel>
+     <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#4A68F8"/>
+      <Setter TargetName="Dot" Property="HorizontalAlignment" Value="Right"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+    <EventSetter Event="Click" Handler="ChangeRights"/>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="FontSize" Value="15"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#0E1626"/><Setter Property="BorderBrush" Value="#354768"/><Setter Property="Padding" Value="12"/><Setter Property="CaretBrush" Value="White"/><Setter Property="AcceptsReturn" Value="True"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/></Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Foreground" Value="#EBF1FF"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="ComboBox">
+     <Grid>
+      <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+        <Border Background="#101A2E" BorderBrush="#3C5077" BorderThickness="1" CornerRadius="8" MinHeight="38">
+          <Path Data="M0,0 L5,5 L10,0" Stroke="#B6CBFF" StrokeThickness="1.6" Margin="0,0,14,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </Border>
+       </ControlTemplate></ToggleButton.Template>
+      </ToggleButton>
+      <ContentPresenter Margin="13,5,32,5" VerticalAlignment="Center" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}"/>
+      <Popup Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}">
+        <Border Background="#17243D" BorderBrush="#3C5077" BorderThickness="1" CornerRadius="8" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+          <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+        </Border>
+      </Popup>
+     </Grid>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Foreground" Value="#EAF2FF"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="ComboBoxItem">
+     <Border x:Name="Fill" Padding="10" CornerRadius="5" Background="Transparent"><ContentPresenter/></Border>
+     <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Fill" Property="Background" Value="#344B7C"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="Surface" Background="#0C1220">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Border Background="#111A2A" BorderThickness="0,0,1,0" BorderBrush="#243149">
+   <DockPanel Margin="15,25,15,20">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,42">
+      <Viewbox Width="41" Height="41" Margin="0,0,10,0">
+       <Canvas Width="96" Height="96" x:Name="Mark">
+        <Rectangle Fill="#425DE7" Width="96" Height="96" RadiusX="23" RadiusY="23"/>
+        <Path Data="M13,43 L80,16 L38,54 Z" Fill="White"/>
+        <Path Data="M38,54 L80,16 L31,80 Z" Fill="#A9CDFF"/>
+        <Path Data="M43,60 L80,16 L64,78 Z" Fill="#68F1CB"/>
+       </Canvas>
+      </Viewbox>
+      <TextBlock Text="DeskPilot" FontSize="22" FontWeight="Bold"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom">
+      <TextBlock Style="{StaticResource Hint}" Margin="10,0" Text="WINDOWS HOST" FontSize="11" FontWeight="SemiBold"/>
+      <TextBlock Margin="10,6,2,3" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" x:Name="Machine"/>
+      <TextBlock Margin="10,0" Style="{StaticResource Hint}" Text="DeskPilot  1.0"/>
+    </StackPanel>
+    <StackPanel x:Name="MenuButtons">
+     <Button Tag="0" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource Symbol}"/><TextBlock Text="Overview"/></StackPanel></Button>
+     <Button Tag="1" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EB;" Style="{StaticResource Symbol}"/><TextBlock Text="BlinkDrop"/></StackPanel></Button>
+     <Button Tag="2" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Symbol}"/><TextBlock Text="Clipboard"/></StackPanel></Button>
+     <Button Tag="3" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Symbol}"/><TextBlock Text="Activity"/></StackPanel></Button>
+     <Button Tag="4" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE897;" Style="{StaticResource Symbol}"/><TextBlock Text="Connection"/></StackPanel></Button>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Column="1" Margin="32,26,32,18">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <DockPanel Margin="0,0,0,23">
+    <Button DockPanel.Dock="Right" Click="Stop" Background="#502634" Foreground="#FFBDCA" x:Name="StopButton" Visibility="Collapsed" Margin="12,2,0,2" Content="Stop sharing"/>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Ellipse x:Name="Led" Fill="#8A99B5" Width="9" Height="9" Margin="0,0,9,0"/>
+     <TextBlock x:Name="Status" Text="Sharing off" Foreground="{StaticResource Muted}"/>
+    </StackPanel>
+    <TextBlock FontSize="29" FontWeight="SemiBold" x:Name="PageTitle" Text="Overview"/>
+   </DockPanel>
+   <Grid Grid.Row="1" x:Name="Pages">
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1.18*"/><ColumnDefinition Width="17"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Card}" Background="#17243D">
+       <StackPanel>
+        <TextBlock x:Name="PairHeader" Text="Connect your phone" Style="{StaticResource Heading}"/>
+        <TextBlock x:Name="Guide" Text="Choose the network your phone can reach." Margin="0,5,0,0" Style="{StaticResource Hint}"/>
+        <Grid Height="212">
+         <Viewbox x:Name="Illustration" MaxWidth="300" MaxHeight="184">
+          <Canvas Width="300" Height="180">
+            <Ellipse Fill="#1E3155" Width="164" Height="164" Canvas.Left="70" Canvas.Top="9"/>
+            <Ellipse Stroke="#36518B" StrokeThickness="1.3" Width="146" Height="146" Canvas.Left="79" Canvas.Top="18"/>
+            <Path Stroke="#6EE5C3" StrokeThickness="2" StrokeDashArray="3 4" Data="M38,60 C134,-30 286,25 255,107"/>
+            <Rectangle Canvas.Left="37" Canvas.Top="40" Width="172" Height="109" RadiusX="11" RadiusY="11" Fill="#0E172A" Stroke="#88ADFA" StrokeThickness="3"/>
+            <Rectangle Canvas.Left="46" Canvas.Top="49" Width="154" Height="90" RadiusX="5" RadiusY="5" Fill="#344FAF"/>
+            <Path Fill="#6583FF" Data="M46,135 L46,118 Q100,64 137,98 Q180,116 200,71 L200,139 L46,139Z"/>
+            <Path Fill="#B7CAFB" Data="M23,146 L221,146 L213,157 L32,157 Z"/>
+            <Path Fill="#FBFCFF" Data="M92,79 L151,62 L111,94 Z M114,98 L151,62 L137,114 Z"/>
+            <Rectangle Canvas.Left="183" Canvas.Top="60" Width="65" Height="108" RadiusX="13" RadiusY="13" Fill="#172441" Stroke="#C2D9FF" StrokeThickness="3"/>
+            <Rectangle Canvas.Left="191" Canvas.Top="71" Width="49" Height="84" RadiusX="7" RadiusY="7" Fill="#2D4D76"/>
+            <Ellipse Canvas.Left="198" Canvas.Top="93" Width="36" Height="36" Fill="#64E7BE"/>
+            <Path Data="M207,110 l7,7 l11,-13" Stroke="#12394B" StrokeThickness="4" StrokeLineJoin="Round"/>
+            <Path Stroke="#9DBBFF" StrokeThickness="2" Data="M255,48 h14 M262,41 v14 M57,21 h10 M62,16 v10"/>
+          </Canvas>
+         </Viewbox>
+         <Image Width="196" Height="196" x:Name="Qr" RenderOptions.BitmapScalingMode="NearestNeighbor" Visibility="Collapsed"/>
+        </Grid>
+        <ComboBox x:Name="Networks" FontSize="13" Padding="8,6" Margin="0,0,0,10" VerticalContentAlignment="Center" AutomationProperties.Name="Network"/>
+        <Button x:Name="StartButton" Background="#4C67EE" Content="Start pairing" Click="Start"/>
+       </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
+        <TextBlock Text="Phone permissions" Style="{StaticResource Heading}"/>
+        <TextBlock Text="Changes apply to all paired devices." Margin="0,5,0,14" Style="{StaticResource Hint}"/>
+        <CheckBox x:Name="ViewCheck" Content="View desktop"/>
+        <CheckBox x:Name="InputCheck" Content="Mouse, keyboard &amp; media"/>
+        <CheckBox x:Name="SoundCheck" Content="Stream PC audio"/>
+        <CheckBox x:Name="FileCheck" Content="BlinkDrop transfers" IsChecked="True"/>
+        <CheckBox x:Name="NoteCheck" Content="Send text &amp; links" IsChecked="True"/>
+        <CheckBox x:Name="PowerCheck" Content="Power requests"/>
+        <TextBlock Text="Power actions always require confirmation on this PC." Margin="0,12,0,0" Style="{StaticResource Hint}"/>
+      </StackPanel></Border>
+     </Grid>
+     <Border Style="{StaticResource Card}" Margin="0,17,0,0">
+      <StackPanel>
+       <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="Vitals" Foreground="{StaticResource Mint}"/><TextBlock Text="Paired devices" Style="{StaticResource Heading}"/></DockPanel>
+       <TextBlock x:Name="NoDevices" Style="{StaticResource Hint}" Text="No devices paired. Approve a matching code on this PC to allow access." Margin="0,13,0,0"/>
+       <StackPanel x:Name="DeviceList"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <Grid Visibility="Collapsed" AllowDrop="True" Drop="Dropped" DragOver="Dragging">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Style="{StaticResource Card}" Background="#17243D"><StackPanel>
+      <TextBlock Text="Share from this PC" Style="{StaticResource Heading}"/>
+      <TextBlock Text="Drop files or folders here. Paired phones can save a copy while sharing is on." Style="{StaticResource Hint}" Margin="0,5,0,18"/>
+      <StackPanel Orientation="Horizontal"><Button Background="#4865EB" Content="Add files" Click="AddFiles"/><Button Margin="10,0,0,0" Content="Add folder" Click="AddFolder"/><Button Content="Withdraw all" Margin="10,0,0,0" Click="ClearFiles"/></StackPanel>
+    </StackPanel></Border>
+    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,16">
+     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="FileList"/></ScrollViewer>
+    </Border>
+    <Border Grid.Row="2" Style="{StaticResource Card}"><DockPanel><Button DockPanel.Dock="Right" Content="Open folder" Click="OpenFolder"/>
+     <StackPanel><TextBlock Text="Received files" FontWeight="SemiBold"/><TextBlock x:Name="Destination" Style="{StaticResource Hint}" Margin="0,4,0,0"/></StackPanel></DockPanel></Border>
+   </Grid>
+   <ScrollViewer Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel>
+    <Border Style="{StaticResource Card}"><StackPanel>
+     <TextBlock Text="Send to paired phones" Style="{StaticResource Heading}"/>
+     <TextBlock Style="{StaticResource Hint}" Text="Paste a link or write a message. Your system clipboard is never read automatically." Margin="0,6"/>
+     <TextBox x:Name="Outgoing" Height="125" MaxLength="8192" Margin="0,10"/>
+     <StackPanel Orientation="Horizontal"><Button Content="Send text" Click="SendNote" Background="#4C67EE"/><Button Margin="10,0,0,0" Content="Clear shared text" Click="ClearNote"/></StackPanel>
+    </StackPanel></Border>
+    <Border Style="{StaticResource Card}" Margin="0,16,0,0"><StackPanel>
+      <TextBlock x:Name="FromPhone" Text="From your phone" Style="{StaticResource Heading}"/>
+      <TextBox x:Name="Received" Height="130" IsReadOnly="True" Margin="0,14"/>
+      <Button Content="Copy to clipboard" HorizontalAlignment="Left" Click="CopyNote"/>
+    </StackPanel></Border>
+   </StackPanel></ScrollViewer>
+   <Border Style="{StaticResource Card}" Visibility="Collapsed"><DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="Recent activity on this PC" Style="{StaticResource Heading}" Margin="0,0,0,14"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="Journal" Style="{StaticResource Hint}" LineHeight="28"/></ScrollViewer>
+   </DockPanel></Border>
+   <ScrollViewer Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel>
+    <Border Style="{StaticResource Card}"><StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="Choose how you connect"/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="On the same network, select your Ethernet, Wi-Fi or hotspot address in Overview. If Windows prompts you, allow DeskPilot on your trusted private network."/>
+     <TextBlock Style="{StaticResource Hint}" Text="Away from home, connect both devices to the same private VPN, such as Tailscale. Select the VPN address on this PC and pair before leaving. Keep the PC awake and DeskPilot open. Do not forward the port to the public internet."/>
+     <Button Click="Refresh" Margin="0,18,0,0" Content="Refresh network list" HorizontalAlignment="Left"/>
+    </StackPanel></Border>
+    <Border Style="{StaticResource Card}" Margin="0,17,0,0"><StackPanel>
+     <TextBlock Style="{StaticResource Heading}" Text="Pair without a camera"/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="Start pairing first. Paste the invitation into the Android app and compare the six-digit code before approving. Invitations are single use and expire after 10 minutes. Keep this invitation private."/>
+     <Button Content="Copy active invitation" HorizontalAlignment="Left" Click="CopyInvite"/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,18,0,0" Text="Paired sessions last up to 8 hours. Stopping sharing revokes every device. Closing DeskPilot stops the host."/>
+    </StackPanel></Border>
+   </StackPanel></ScrollViewer>
+   </Grid>
+   <TextBlock Grid.Row="2" x:Name="Foot" Text="Your PC is private until you start pairing and approve a device." TextTrimming="CharacterEllipsis" Margin="0,15,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>
+  </Grid>
+ </Grid>
+</Window>
