@@ -46,6 +46,8 @@ You need both apps. Start DeskPilot on the PC and use your phone to scan the pai
 
 **No approval window?** Scan a fresh code for the selected mode. For Local network, check that you selected the right Wi-Fi or Ethernet adapter. [Troubleshoot pairing](docs/USER_GUIDE.md#no-approval-appears-on-the-pc).
 
+**Windows runtime** — Internet mode uses the x64 Visual C++ v14 runtime. If Windows reports a missing VCRUNTIME140.dll, use the [official Microsoft redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170).
+
 ## What you can do
 
 - **Use your PC from the couch.** Choose a monitor, zoom in, tap to click, scroll with two fingers and type into the active window.

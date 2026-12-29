@@ -81,8 +81,9 @@ jobs:
           mkdir -p "$dir"
           fetch_sdk() {
             file="android-all-instrumented-$1.jar"
-            for mirror in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
-              if curl -fsSL --retry 2 --max-time 120 "$mirror/org/robolectric/android-all-instrumented/$1/$file" -o "$dir/$file" &&
+            for mirror in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+              echo "Fetching $file from $mirror"
+              if curl -fsSL --connect-timeout 8 --max-time 65 "$mirror/org/robolectric/android-all-instrumented/$1/$file" -o "$dir/$file" &&
                  echo "$2  $dir/$file" | sha256sum --check; then
                 return 0
               fi
