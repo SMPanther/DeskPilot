@@ -23,7 +23,7 @@ public final class MainActivity extends Remote {
   static volatile PilotClient current;
   static final int FILES = 721, FOLDER = 722;
   int page, bell = -1;
-  boolean locked, checkRunning, waiting, retryIdentity;
+  boolean locked, checkRunning, waiting, retryIdentity, trustRequested, renewing;
   CancellationSignal unlockRequest;
   PilotClient pairing;
   TextView pulse, summary, receiveNote, permissionNote, filesHint, queueTitle;
@@ -39,7 +39,11 @@ public final class MainActivity extends Remote {
       new Runnable() {
         public void run() {
           if (!foreground || locked) return;
-          if (api != null) {
+          if (api != null && api.expires > 0) {
+            if (api.expires <= System.currentTimeMillis()) {
+              sessionEnded();
+              return;
+            }
             poll();
             if (page == 2) refreshQueue();
           }
@@ -80,7 +84,8 @@ public final class MainActivity extends Remote {
   void resumeSession() {
     readShare();
     if (api != null && api.expires <= System.currentTimeMillis()) {
-      disconnect(false);
+      if (renewing) return;
+      sessionEnded();
       return;
     }
     ui.removeCallbacks(tick);
@@ -239,6 +244,10 @@ public final class MainActivity extends Remote {
       landing();
       return;
     }
+    if (api.expires <= System.currentTimeMillis() && api.trusted()) {
+      returnView();
+      return;
+    }
     nav.setVisibility(View.VISIBLE);
     navigation(page);
     headline =
@@ -265,13 +274,21 @@ public final class MainActivity extends Remote {
     indicator.setTextColor(SOFT);
     var intro = card(body);
     intro.setBackground(rounded(0xff172743, 21));
-    tag(intro, "WINDOWS  +  ANDROID");
+    tag(intro, "DESKPILOT   2.0");
     illustration(intro);
     label(intro, "Connect your PC", 25, WHITE, true, 7);
     hint(
         intro,
-        "In DeskPilot on Windows, choose your network and select Start pairing. Scan the code and"
-            + " compare the six digits on both devices.");
+        "Choose Local network or Internet on your PC, then Start pairing. Check the six digits on"
+            + " both devices.");
+    var trust = new Switch(this);
+    trust.setText("Trust this phone for 30 days");
+    trust.setTextColor(WHITE);
+    trust.setMinHeight(dp(48));
+    trust.setChecked(trustRequested);
+    trust.setOnCheckedChangeListener((v, on) -> trustRequested = on);
+    intro.addView(trust, slot(intro, WRAP, 8));
+    hint(intro, "With PC approval, reconnect without scanning while sharing is on.");
     button(
         intro,
         "Scan pairing code",
@@ -309,8 +326,8 @@ public final class MainActivity extends Remote {
         help, "At home, use Wi-Fi, Ethernet or a hotspot that allows devices to reach each other.");
     hint(
         help,
-        "Away from home, put both devices on the same private VPN and choose the VPN address on"
-            + " Windows. Pair before leaving. Keep your PC awake.");
+        "Away from home, choose Internet on Windows and scan its code here. This beta can use"
+            + " Iroh’s public relays. Keep the PC awake and sharing on.");
     if (!external.isEmpty() || !composed.isEmpty())
       label(help, "Your share is waiting. Pair first, then confirm sending.", 14, MINT, true, 12);
   }
@@ -324,6 +341,20 @@ public final class MainActivity extends Remote {
       notifyUser("Scan a valid DeskPilot invitation from your PC.");
       return;
     }
+    if (!invite.peer().isEmpty()) {
+      ask(
+          "Connect over the internet?",
+          "Only continue if you created this code on your own PC. Iroh uses internet discovery and"
+              + " may relay encrypted traffic. Network addresses are visible to infrastructure"
+              + " providers.",
+          "Connect",
+          () -> beginPair(invite));
+    } else beginPair(invite);
+  }
+
+  void beginPair(PilotClient.Invitation invite) {
+    if (locked || waiting || api != null) return;
+    final boolean enroll = trustRequested;
     waiting = true;
     String code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
     var p = box(null, false, 0);
@@ -336,7 +367,7 @@ public final class MainActivity extends Remote {
         hint(p, "Connecting to your PC… The six digits will appear when the request is sent.");
     AlertDialog modal =
         new AlertDialog.Builder(this)
-            .setTitle("Check " + invite.ip())
+            .setTitle(invite.peer().isEmpty() ? "Check " + invite.ip() : "Internet pairing")
             .setView(p)
             .setCancelable(false)
             .setNegativeButton(
@@ -358,6 +389,7 @@ public final class MainActivity extends Remote {
     net.execute(
         () -> {
           try {
+            if (enroll) candidate.requestedKey = Vault.publicKey();
             candidate.login(
                 invite.key(),
                 Build.MODEL,
@@ -382,7 +414,12 @@ public final class MainActivity extends Remote {
                   modal.dismiss();
                   pairing = null;
                   current = api = candidate;
+                  quality = api.onlineMode() ? 0 : 1;
+                  trustRequested = false;
                   connected = true;
+                  if (enroll && !api.trusted())
+                    notifyUser(
+                        "Temporary session only. Update the Windows app to use trusted devices.");
                   try {
                     Vault.save(this, api);
                   } catch (Exception e) {
@@ -421,6 +458,13 @@ public final class MainActivity extends Remote {
                     message =
                         "The PC identity could not be verified. Check the time on both devices and"
                             + " generate a fresh code on Windows.";
+                  } else if (e instanceof java.security.GeneralSecurityException) {
+                    message = "Android could not create a device key. Try one-time pairing.";
+                  } else if (candidate.onlineMode() && number.getVisibility() != View.VISIBLE) {
+                    message =
+                        "Could not reach the PC. Check that both devices are online, the PC is"
+                            + " awake and Internet sharing is running. Public beta relays may be"
+                            + " busy. Try again or use Local network.";
                   } else if (number.getVisibility() != View.VISIBLE) {
                     message =
                         "Couldn’t reach "
@@ -445,7 +489,7 @@ public final class MainActivity extends Remote {
   }
 
   void poll() {
-    if (checkRunning || api == null || retryIdentity) return;
+    if (checkRunning || api == null || retryIdentity || renewing || api.expires == 0) return;
     checkRunning = true;
     final var pc = api;
     net.execute(
@@ -455,7 +499,7 @@ public final class MainActivity extends Remote {
             ui.post(
                 () -> {
                   checkRunning = false;
-                  if (api != pc || isDestroyed()) return;
+                  if (api != pc || isDestroyed() || pc.expires == 0) return;
                   state = value;
                   connected = true;
                   if (foreground && !locked) {
@@ -469,15 +513,17 @@ public final class MainActivity extends Remote {
             ui.post(
                 () -> {
                   checkRunning = false;
-                  if (api != pc || isDestroyed()) return;
+                  if (api != pc || isDestroyed() || pc.expires == 0) return;
                   connected = false;
                   if (ex instanceof PilotClient.Failure f && f.code == 401
                       || System.currentTimeMillis() > pc.expires) {
-                    disconnect(false);
-                    notifyUser("Session ended. Pair again on the PC.");
+                    sessionEnded();
                     return;
                   }
-                  if (ex instanceof SSLException) retryIdentity = true;
+                  if (ex instanceof javax.net.ssl.SSLPeerUnverifiedException
+                      || ex instanceof javax.net.ssl.SSLHandshakeException
+                          && ex.getCause() instanceof java.security.cert.CertificateException)
+                    retryIdentity = true;
                   if (!locked) update();
                 });
           }
@@ -493,12 +539,141 @@ public final class MainActivity extends Remote {
     }
   }
 
+  void sessionEnded() {
+    if (api == null) return;
+    stopRemote();
+    if (!api.trusted()) {
+      disconnect(false);
+      notifyUser("Session ended. Pair again on your PC.");
+      return;
+    }
+    connected = false;
+    BlinkDrop.clear();
+    api.expires = 0;
+    api.token = "";
+    api.pauseInternet();
+    state = new JSONObject();
+    bell = -1;
+    try {
+      Vault.save(this, api);
+    } catch (Exception ignored) {
+    }
+    if (!locked) openPage(0);
+  }
+
+  void endKeepingTrust() {
+    var pc = api;
+    if (pc == null || !pc.trusted() || renewing) return;
+    renewing = true;
+    net.execute(
+        () -> {
+          boolean success;
+          try {
+            var call =
+                pc.http.newCall(
+                    pc.request("/end")
+                        .post(okhttp3.RequestBody.create("{}", PilotClient.JSON))
+                        .build());
+            call.timeout().timeout(10, java.util.concurrent.TimeUnit.SECONDS);
+            PilotClient.read(call);
+            success = true;
+          } catch (Exception error) {
+            success = false;
+          }
+          final boolean ended = success;
+          ui.post(
+              () -> {
+                renewing = false;
+                if (api != pc || isDestroyed()) return;
+                sessionEnded();
+                if (!ended)
+                  notifyUser(
+                      "Could not confirm the session ended on Windows. Use Revoke on the PC.");
+              });
+        });
+  }
+
+  void returnView() {
+    nav.setVisibility(View.GONE);
+    indicator.setText("Session ended");
+    indicator.setTextColor(SOFT);
+    var panel = card(body);
+    tag(panel, "TRUSTED DEVICE");
+    illustration(panel);
+    label(panel, api.name, 24, WHITE, true, 8);
+    hint(
+        panel,
+        api.addressLabel()
+            + "   ·   Trusted until "
+            + DateFormat.getDateInstance().format(new Date(api.trustedUntil)));
+    hint(
+        panel,
+        "Start sharing on this PC in the same mode and unlock Windows. A new session uses the"
+            + " duration selected on the PC.");
+    button(panel, renewing ? "Connecting…" : "Reconnect", true, this::reconnect);
+    button(
+        panel,
+        "Forget and pair again",
+        () ->
+            ask(
+                "Forget this computer?",
+                "This removes your local key. Choose Forget on Windows to remove the PC’s saved"
+                    + " entry too.",
+                "Forget",
+                () -> disconnect(false)));
+  }
+
+  void reconnect() {
+    if (locked || renewing || api == null) return;
+    if (!api.trusted()) {
+      disconnect(false);
+      notifyUser("Trust expired. Scan a fresh code.");
+      return;
+    }
+    var pc = api;
+    renewing = true;
+    openPage(0);
+    net.execute(
+        () -> {
+          try {
+            pc.resume(Vault.signingKey());
+            ui.post(
+                () -> {
+                  renewing = false;
+                  if (api != pc || isDestroyed()) return;
+                  connected = true;
+                  retryIdentity = false;
+                  try {
+                    Vault.save(this, pc);
+                  } catch (Exception ignored) {
+                    notifyUser("Session could not be saved.");
+                  }
+                  if (!locked) {
+                    openPage(0);
+                    if (foreground) resumeSession();
+                  }
+                });
+          } catch (Exception error) {
+            ui.post(
+                () -> {
+                  renewing = false;
+                  if (api != pc || isDestroyed()) return;
+                  pc.pauseInternet();
+                  if (!locked) openPage(0);
+                  if (error instanceof PilotClient.Failure failure && failure.code == 401)
+                    notifyUser("Trust ended. Forget and pair again.");
+                  else notifyUser("Check that the PC is unlocked and sharing in the same mode.");
+                });
+          }
+        });
+  }
+
   void disconnect(boolean notify) {
     var pc = api;
     stopRemote();
     BlinkDrop.clear();
     current = api = null;
-    connected = locked = retryIdentity = false;
+    connected = locked = retryIdentity = renewing = false;
     bell = -1;
     monitor = 0;
     picks.clear();
@@ -523,7 +698,7 @@ public final class MainActivity extends Remote {
   void home() {
     var hero = card(body);
     hero.setBackground(rounded(0xff1b2c4b, 20));
-    tag(hero, "PAIRED COMPUTER");
+    tag(hero, api.onlineMode() ? "INTERNET   ·   BETA" : "LOCAL NETWORK");
     label(hero, api.name, 24, WHITE, true, 5);
     pulse = hint(hero, "");
     var quick = line(hero);
@@ -549,8 +724,27 @@ public final class MainActivity extends Remote {
     hint(
         settings,
         "Paired until "
-            + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(api.expires))
+            + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(new Date(api.expires))
             + ". Windows controls which features are available.");
+    if (api.trusted()) {
+      label(
+          settings,
+          "Trusted until " + DateFormat.getDateInstance().format(new Date(api.trustedUntil)),
+          14,
+          MINT,
+          true,
+          10);
+      button(
+          settings,
+          "End session and keep trust",
+          () ->
+              ask(
+                  "End this session?",
+                  "File transfers will stop. You can reconnect while the PC is sharing.",
+                  "End session",
+                  this::endKeepingTrust));
+    }
     var auth = new Switch(this);
     auth.setText("Require phone unlock");
     auth.setTextColor(WHITE);
@@ -631,7 +825,7 @@ public final class MainActivity extends Remote {
     indicator.setTextColor(connected ? MINT : PINK);
     if (page == 0) {
       pulse.setText(
-          api.ip
+          api.addressLabel()
               + "   ·   "
               + (retryIdentity
                   ? "PC identity changed. Disconnect and pair again."

@@ -6,8 +6,8 @@ android {
         applicationId 'com.umer.deskpilot'
         minSdk 29
         targetSdk 35
-        versionCode 10001
-        versionName '1.0.1'
+        versionCode 20000
+        versionName '2.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -31,3 +31,13 @@ dependencies {
     testImplementation 'org.json:json:20250107'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }
+
+tasks.register('verifyInternetLibraries') {
+    doLast {
+        for (abi in ['arm64-v8a','armeabi-v7a','x86_64','x86']) {
+            if (!file("src/main/jniLibs/$abi/libdeskpilot_link.so").exists())
+                throw new GradleException("Build Link/android.sh for $abi before producing a release")
+        }
+    }
+}
+tasks.configureEach { if (name == 'preReleaseBuild') dependsOn('verifyInternetLibraries') }

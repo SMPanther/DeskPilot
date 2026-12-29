@@ -233,7 +233,7 @@ final class BlinkDrop {
               PilotClient.object("name", name, "folder", folder, "bytes", total, "sha256", hash));
       stage = Stage.TRANSFERRING;
       try (var data = new RandomAccessFile(file, "r")) {
-        byte[] buffer = new byte[1048576];
+        byte[] buffer = new byte[api.onlineMode() ? 262144 : 1048576];
         completed = cursor.getLong("next");
         while (!cursor.getBoolean("done")) {
           check();

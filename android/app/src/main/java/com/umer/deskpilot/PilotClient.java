@@ -33,7 +33,11 @@ final class PilotClient {
     }
   }
 
-  record Invitation(String ip, int port, String pin, String key) {
+  record Invitation(String ip, int port, String pin, String key, String peer) {
+    Invitation(String ip, int port, String pin, String key) {
+      this(ip, port, pin, key, "");
+    }
+
     static Invitation parse(String text) throws Exception {
       if (text == null || text.length() > 512) throw new IOException();
       URI uri = new URI(text.trim());
@@ -47,7 +51,8 @@ final class PilotClient {
         String[] p = field.split("=", -1);
         if (p.length != 2 || parts.put(p[0], p[1]) != null) throw new IOException();
       }
-      if (parts.size() != 4) throw new IOException();
+      if (parts.size() != (parts.containsKey("peer") ? 5 : 4)
+          || parts.containsKey("peer") && parts.get("peer").isEmpty()) throw new IOException();
       String key = parts.getOrDefault("key", "");
       if (!key.matches("[a-f0-9]{64}")) throw new IOException();
       var invite =
@@ -55,12 +60,16 @@ final class PilotClient {
               parts.getOrDefault("ip", ""),
               Integer.parseInt(parts.getOrDefault("port", "0")),
               parts.getOrDefault("pin", ""),
-              key);
+              key,
+              parts.getOrDefault("peer", ""));
       invite.validate();
       return invite;
     }
 
     void validate() throws IOException {
+      if (!peer.isEmpty()
+          && (!peer.matches("[0-9a-f]{64}") || !ip.equals("127.0.0.1") || port != 47931))
+        throw new IOException();
       if (!pin.matches("[a-f0-9]{64}") || port < 1024 || port > 65535) throw new IOException();
       String[] fields = ip.split("\\.", -1);
       if (fields.length != 4) throw new IOException();
@@ -92,7 +101,42 @@ final class PilotClient {
     return output;
   }
 
-  final String ip, pin, base;
+  final String ip, pin, peer;
+  private InternetLink link;
+  String deviceId = "";
+  long trustedUntil;
+
+  boolean trusted() {
+    return !deviceId.isEmpty() && trustedUntil > System.currentTimeMillis();
+  }
+
+  boolean onlineMode() {
+    return !peer.isEmpty();
+  }
+
+  String addressLabel() {
+    return onlineMode() ? "Internet" : ip;
+  }
+
+  private synchronized String base() throws IOException {
+    if (closed) throw new IOException();
+    if (!onlineMode()) return "https://" + ip + ":" + port;
+    try {
+      if (link == null) link = new InternetLink();
+      return "https://127.0.0.1:" + link.port(peer);
+    } catch (LinkageError e) {
+      throw new IOException("Internet mode unavailable on this device", e);
+    }
+  }
+
+  synchronized void pauseInternet() {
+    if (link != null) {
+      link.close();
+      link = null;
+    }
+    http.connectionPool().evictAll();
+  }
+
   final int port;
   final OkHttpClient http;
   String name, token;
@@ -104,7 +148,7 @@ final class PilotClient {
     ip = invite.ip();
     port = invite.port();
     pin = invite.pin();
-    base = "https://" + ip + ":" + port;
+    peer = invite.peer();
     X509TrustManager trust =
         new X509TrustManager() {
           public X509Certificate[] getAcceptedIssuers() {
@@ -144,6 +188,8 @@ final class PilotClient {
             .build();
   }
 
+  String requestedKey;
+
   void login(String key, String model, String code, Runnable onSent) throws Exception {
     // Post the comparison digits to the UI only after TLS validation and sending the request.
     OkHttpClient loginClient =
@@ -157,19 +203,38 @@ final class PilotClient {
                 })
             .build();
     var payload = object("key", key, "name", model, "code", code);
+    if (requestedKey != null) payload.put("publicKey", requestedKey);
     Call login =
         loginClient.newCall(
             request("/pair").post(RequestBody.create(payload.toString(), JSON)).build());
-    JSONObject session = read(login);
+    acceptSession(read(login));
+    requestedKey = null;
+  }
+
+  void acceptSession(JSONObject session) throws Exception {
+    deviceId = session.isNull("deviceId") ? "" : session.optString("deviceId", "");
+    trustedUntil = session.optLong("trustedUntil", 0);
     token = session.getString("token");
     name = session.getString("name");
     expires = session.getLong("expires");
     if (!token.matches("[0-9a-f]{64}")) throw new IOException();
   }
 
+  void resume(PrivateKey signingKey) throws Exception {
+    if (!trusted()) throw new Failure(401);
+    String challenge = post("/trusted/challenge", object("id", deviceId)).getString("challenge");
+    if (!challenge.matches("DeskPilot-v2/" + pin + "/" + deviceId + "/[0-9a-f]{64}")
+        || !deviceId.matches("[0-9a-f]{32}")) throw new IOException("Invalid challenge");
+    Signature signer = Signature.getInstance("SHA256withECDSA");
+    signer.initSign(signingKey);
+    signer.update(challenge.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String signature = Base64.getEncoder().encodeToString(signer.sign());
+    acceptSession(post("/trusted/resume", object("id", deviceId, "signature", signature)));
+  }
+
   Request.Builder request(String route) throws IOException {
     if (closed || !route.startsWith("/") || route.startsWith("//")) throw new IOException();
-    Request.Builder builder = new Request.Builder().url(base + route);
+    Request.Builder builder = new Request.Builder().url(base() + route);
     if (token != null) builder.header("Authorization", "Bearer " + token);
     return builder;
   }
@@ -209,6 +274,6 @@ final class PilotClient {
   void close() {
     closed = true;
     http.dispatcher().cancelAll();
-    http.connectionPool().evictAll();
+    pauseInternet();
   }
 }

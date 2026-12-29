@@ -5,7 +5,7 @@ Use a [bug report](https://github.com/SMPanther/DeskPilot/issues/new?template=bu
 ## Development
 
 1. Fork the repository and branch from `main`.
-2. Follow the [build guide](docs/BUILDING.md). The host lives in `Host/`, the Android app in `android/app/` and Windows fixtures in `Tests/`.
+2. Follow the [build guide](docs/BUILDING.md). The host lives in `Host/`, the Android app in `android/app/` with the internet engine in `Link/` and Windows fixtures in `Tests/`.
 3. Make a focused change. Include tests for changes to pairing, permissions, file handling or network messages. Check both app versions whenever the protocol changes.
 4. Run the relevant checks and describe what you tested. Separate simulator results from physical-device results.
 5. Open a pull request. Include screenshots for visible changes, using sample data only.

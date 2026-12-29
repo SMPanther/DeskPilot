@@ -14,6 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native:
+    uses: ./.github/workflows/native.yml
   windows:
     name: Windows host and loopback tests
     runs-on: windows-latest
@@ -25,12 +27,23 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      - name: Prepare Rust
+        run: rustup update stable --no-self-update
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            Link/target
+            ~/.cargo/registry
+          key: windows-link-${{ hashFiles('Link/Cargo.lock','Link/Cargo.toml','Link/src/*.rs') }}
+      - name: Compile the embedded internet engine
+        run: cargo +stable build --locked --manifest-path Link/Cargo.toml --release
       - name: Run the private loopback fixture
         run: dotnet run --project Tests/Tests.csproj --configuration Release
       - name: Build the portable Windows executable
         run: dotnet publish Host/DeskPilot.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o dist
 
   android:
+    needs: native
     name: Android build, tests and lint
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -46,6 +59,17 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Retrieve verified native builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: link-*
+          path: native-builds
+      - name: Include the four ABI libraries
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            mkdir -p "app/src/main/jniLibs/$abi"
+            cp "../native-builds/link-$abi/libdeskpilot_link.so" "app/src/main/jniLibs/$abi/"
+          done
       - name: Check the Gradle wrapper
         run: echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Install Android SDK packages

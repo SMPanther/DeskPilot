@@ -19,6 +19,9 @@ public partial class MainWindow : Window
     private readonly Hardware standby = new(null);
     private CancellationTokenSource work = new();
     private Session? session;
+    private DeviceStore? store;
+    private bool online, starting;
+    private string previousTrust = "";
     private bool closing, busy;
     private string lastClients = "", lastInvite = "";
     private static readonly Brush Warning = ColorOf("#FFCE96");
@@ -28,6 +31,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         Machine.Text = Environment.MachineName;
         Destination.Text = inbox;
+        try { store = new DeviceStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskPilot")); }
+        catch (Exception) { Log("Unable to load trusted devices. Check Windows profile access before starting."); }
+        foreach (var minutes in DeviceStore.Durations) Duration.Items.Add(Session.DurationLabel(minutes));
+        Duration.SelectedIndex = Array.IndexOf(DeviceStore.Durations, store?.Minutes ?? 480);
         Reload();
         Select(0); RenderFiles(); Update();
         timer.Tick += (_, _) => Update();
@@ -40,7 +47,7 @@ public partial class MainWindow : Window
     void Select(int i)
     {
         page = i;
-        PageTitle.Text = new[] { "Overview", "BlinkDrop", "Clipboard", "Activity", "Connection" }[i];
+        PageTitle.Text = new[] { "Overview", "BlinkDrop", "Clipboard", "Activity", "Connection", "Trusted phones" }[i];
         for (int j = 0; j < Pages.Children.Count; j++)
         {
             Pages.Children[j].Visibility = i == j ? Visibility.Visible : Visibility.Collapsed;
@@ -50,6 +57,18 @@ public partial class MainWindow : Window
         }
     }
     void Navigate(object sender, RoutedEventArgs e) => Select(int.Parse((string)((Button)sender).Tag));
+    void LocalMode(object sender, RoutedEventArgs args) => SetMode(false);
+    void InternetMode(object sender, RoutedEventArgs args) => SetMode(true);
+    void SetMode(bool remote)
+    {
+        if (busy || session != null) return;
+        online = remote;
+        LocalButton.Background = ColorOf(!remote ? "#334D85" : "#263652");
+        InternetButton.Background = ColorOf(remote ? "#334D85" : "#263652");
+        Networks.Visibility = remote ? Visibility.Collapsed : Visibility.Visible;
+        InternetNote.Visibility = remote ? Visibility.Visible : Visibility.Collapsed;
+        Update();
+    }
     void Reload()
     {
         Networks.Items.Clear();
@@ -104,27 +123,36 @@ public partial class MainWindow : Window
         {
             session.Rotate(); Update(); Log("A new invitation is ready for 10 minutes."); return;
         }
-        if (Networks.SelectedItem is not NetworkPicker.Option selection) return;
-        busy = true; StartButton.IsEnabled = false;
+        var selection = Networks.SelectedItem as NetworkPicker.Option;
+        if ((!online && selection == null) || store == null) return;
+        if (online && MessageBox.Show(this,
+            "Internet mode uses Iroh discovery and may route encrypted traffic through public test relays. Connection metadata such as your network address is visible to infrastructure providers. Trusted Internet phones can reconnect during sharing. Continue?",
+            "Start Internet sharing?", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        busy = starting = true;
+        Modes.IsEnabled = Networks.IsEnabled = Duration.IsEnabled = false;
+        Update();
         Session? host = null;
         try
         {
-            host = new Session(selection.Address, selection.Adapter, inbox, cache, Prompt, Log, OnNote);
+            store.Minutes = DeviceStore.Durations[Duration.SelectedIndex];
+            host = new Session(online ? IPAddress.Loopback : selection!.Address, online ? null : selection!.Adapter,
+                inbox, cache, Prompt, Log, OnNote, online ? 0 : Session.DefaultPort,
+                new StartOptions(store, online, store.Minutes));
             await host.StartAsync();
             if (closing) { await host.DisposeAsync(); return; }
             session = host;
             ChangeRights(this, new RoutedEventArgs());
             Networks.IsEnabled = false;
-            Log("Listening on " + selection.Address + " · TCP " + host.Port + ". To switch networks, stop sharing first.");
+            Log(online ? "Internet sharing on. Scan this code in DeskPilot 2.0 or reconnect a trusted phone." : "Listening on " + selection!.Address + " · TCP " + host.Port + ". To switch networks, stop sharing first.");
             RenderFiles(); Update();
         }
         catch (Exception ex)
         {
             session = null;
             if (host != null) await host.DisposeAsync();
-            Log("Could not start. Check the adapter and port " + Session.DefaultPort + ". " + ex.GetBaseException().Message);
+            Log((online ? "Could not start Internet mode. " : "Check the adapter and port " + Session.DefaultPort + ". ") + ex.GetBaseException().Message);
         }
-        finally { busy = false; StartButton.IsEnabled = true; }
+        finally { starting = busy = false; Modes.IsEnabled = Networks.IsEnabled = Duration.IsEnabled = session == null; Update(); }
     }
     void Switch(object sender, SessionSwitchEventArgs e)
     {
@@ -143,11 +171,11 @@ public partial class MainWindow : Window
         session = null; busy = true;
         ViewCheck.IsChecked = InputCheck.IsChecked = SoundCheck.IsChecked = PowerCheck.IsChecked = false; StartButton.IsEnabled = false;
         work.Cancel(); work = new();
-        Networks.IsEnabled = true;
+        Modes.IsEnabled = Networks.IsEnabled = Duration.IsEnabled = true;
         Received.Clear(); Outgoing.Clear(); FromPhone.Text = "From your phone";
         Update(); RenderFiles();
-        try { await old.DisposeAsync(); Log("Sharing stopped. All phone access was revoked."); }
-        finally { busy = false; StartButton.IsEnabled = true; }
+        try { await old.DisposeAsync(); Log("Sharing stopped. To remove trust, select Forget beside a device."); }
+        finally { busy = false; Update(); }
     }
     async void Exit(object? sender, CancelEventArgs e)
     {
@@ -181,10 +209,11 @@ public partial class MainWindow : Window
         var clients = host?.Clients ?? Array.Empty<Client>();
         var stats = (host?.Monitor ?? standby).Sample();
         Vitals.Text = $"CPU  {stats.Cpu}%    ·    RAM  {stats.Ram}%";
-        Status.Text = live ? (host!.Locked ? "PC locked" : clients.Length + " paired  ·  Sharing on") : "Sharing off";
+        StartButton.IsEnabled = !busy && store != null && (online || Networks.Items.Count > 0);
+        Status.Text = live ? (host!.Locked ? "PC locked" : clients.Length + (online ? " paired  ·  Internet" : " paired  ·  Local")) : starting ? "Connecting…" : "Sharing off";
         Led.Fill = live ? ColorOf("#67E6C1") : ColorOf("#8A99B5");
         StopButton.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
-        StartButton.Content = live ? "New pairing code" : "Start pairing";
+        StartButton.Content = starting ? "Connecting…" : live ? "New pairing code" : "Start pairing";
         PairHeader.Text = invite != "" ? "Scan with DeskPilot" : live ? "Ready to connect" : "Connect your phone";
         if (Networks.SelectedItem is NetworkPicker.Option choice)
         {
@@ -200,6 +229,17 @@ public partial class MainWindow : Window
             else if (choice.Type == NetworkPicker.Kind.Vpn) Guide.Text = "Connect your phone to the same private VPN.";
             else Guide.Text = "Use the same network as your phone.";
         }
+        if (online)
+        {
+            Guide.Foreground = (Brush)FindResource("Muted");
+            Guide.Text = starting ? "Connecting to Iroh… This can take up to 25 seconds." :
+                !live ? "Pair from mobile data or Wi-Fi without a VPN." :
+                host!.Locked ? "Unlock this PC to accept a connection." :
+                !host.Available ? "Check the approval window on this PC." :
+                invite != "" ? $"Internet pairing   ·   {(host.Until - DateTimeOffset.UtcNow):mm\\:ss} left" :
+                "Ready for trusted phones. New phones need a new code.";
+        }
+        UpdateTrusted();
         if (invite != lastInvite)
         {
             Qr.Source = invite != "" ? Code(invite) : null;
@@ -214,9 +254,36 @@ public partial class MainWindow : Window
         foreach (var c in clients)
         {
             string present = Environment.TickCount64 - c.Seen < 14000 ? "Connected" : "Idle";
-            var row = Row(c.Name + "   ·   " + present + "   ·   Until " + c.Expires.LocalDateTime.ToShortTimeString(), "Revoke", () => { host!.Revoke(c); Update(); });
+            var row = Row(c.Name + (c.DeviceId != null ? "   ·   Trusted" : "") + "   ·   " + present + "   ·   Until " + c.Expires.LocalDateTime.ToString("g"), "Revoke", () => { try { host!.Revoke(c); Update(); } catch (Exception) { Log("Could not remove access. Stop sharing now."); } });
             AddAction(row, "Ring", () => { Interlocked.Increment(ref c.Bell); Log("Ring requested. The phone app must be open."); });
             DeviceList.Children.Add(row);
+        }
+    }
+    private void UpdateTrusted()
+    {
+        if (store == null) return;
+        var items = store.Devices;
+        var signature = string.Join(",", items.Select(d => d.Id));
+        if (previousTrust == signature) return;
+        previousTrust = signature;
+        TrustedList.Children.Clear();
+        TrustHint.Text = items.Length == 0
+            ? "Choose Trust on Android before pairing. Approve on this PC to remember a phone for 30 days."
+            : "These phones can reconnect while sharing is on. Forget also ends the current session.";
+        foreach (var device in items)
+        {
+            TrustedList.Children.Add(Row(device.Name + "   ·   " + device.Scope + "   ·   Until " +
+                device.Until.LocalDateTime.ToString("g"), "Forget", () =>
+                {
+                    try
+                    {
+                        if (session == null) store.Remove(device.Id);
+                        else session.Forget(device.Id);
+                        Log("Removed trust for " + device.Name);
+                        Update();
+                    }
+                    catch (Exception) { Log("Could not remove trust. Stop sharing and check your Windows profile."); }
+                }));
         }
     }
     static DockPanel Row(string text, string label, Action click)

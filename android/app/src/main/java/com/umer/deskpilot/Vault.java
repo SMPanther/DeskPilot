@@ -27,17 +27,56 @@ final class Vault {
     return generator.generateKey();
   }
 
+  private static final String SIGN = "deskpilot_trust_v2";
+
+  static String publicKey() throws Exception {
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    store.load(null);
+    if (!store.containsAlias(SIGN)) {
+      var generator =
+          java.security.KeyPairGenerator.getInstance(
+              KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
+      generator.initialize(
+          new KeyGenParameterSpec.Builder(
+                  SIGN, KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
+              .setAlgorithmParameterSpec(new java.security.spec.ECGenParameterSpec("secp256r1"))
+              .setDigests(KeyProperties.DIGEST_SHA256)
+              .build());
+      generator.generateKeyPair();
+    }
+    return Base64.encodeToString(
+        store.getCertificate(SIGN).getPublicKey().getEncoded(), Base64.NO_WRAP);
+  }
+
+  static java.security.PrivateKey signingKey() throws Exception {
+    KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+    store.load(null);
+    return (java.security.PrivateKey) store.getKey(SIGN, null);
+  }
+
   static SharedPreferences prefs(Context c) {
     return c.getSharedPreferences("private_session", Context.MODE_PRIVATE);
   }
 
   static void clear(Context c) {
     prefs(c).edit().remove("session").remove("iv").apply();
+    try {
+      KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+      store.load(null);
+      store.deleteEntry(SIGN);
+    } catch (Exception ignored) {
+    }
   }
 
   static void save(Context c, PilotClient api) throws Exception {
     var input =
         PilotClient.object(
+            "peer",
+            api.peer,
+            "deviceId",
+            api.deviceId,
+            "trustedUntil",
+            api.trustedUntil,
             "ip",
             api.ip,
             "port",
@@ -74,15 +113,22 @@ final class Vault {
               new String(
                   cipher.doFinal(Base64.decode(prefs.getString("session", ""), Base64.NO_WRAP)),
                   StandardCharsets.UTF_8));
-      if (System.currentTimeMillis() >= saved.getLong("expires")) {
+      if (System.currentTimeMillis()
+          >= Math.max(saved.getLong("expires"), saved.optLong("trustedUntil", 0))) {
         clear(c);
         return null;
       }
       var api =
           new PilotClient(
               new PilotClient.Invitation(
-                  saved.getString("ip"), saved.getInt("port"), saved.getString("pin"), ""));
-      api.token = saved.getString("token");
+                  saved.getString("ip"),
+                  saved.getInt("port"),
+                  saved.getString("pin"),
+                  "",
+                  saved.optString("peer", "")));
+      api.token = saved.optString("token", "");
+      api.deviceId = saved.optString("deviceId", "");
+      api.trustedUntil = saved.optLong("trustedUntil", 0);
       api.name = saved.getString("name");
       api.expires = saved.getLong("expires");
       return api;

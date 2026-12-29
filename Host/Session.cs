@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 
 namespace DeskPilot;
 
-public record PairRequest(string Key, string Name, string Code);
-public record PairReply(string Token, string Name, long Expires);
+public record PairRequest(string Key, string Name, string Code, string? PublicKey = null);
+public record PairReply(string Token, string Name, long Expires, string? DeviceId, long TrustedUntil);
 public record TextNote(string Text);
 public record Rights(bool Screen = false, bool Input = false, bool Audio = false, bool Files = true, bool Notes = true, bool Power = false);
 public sealed class Client
@@ -18,6 +18,7 @@ public sealed class Client
     public required string Token { get; init; }
     public DateTimeOffset Expires { get; init; }
     public long Seen = Environment.TickCount64;
+    public string? DeviceId { get; init; }
     public int Bell;
     public readonly CancellationTokenSource Ended = new();
     public volatile string Note = "";
@@ -25,6 +26,12 @@ public sealed class Client
 }
 public sealed class Session : IAsyncDisposable
 {
+    private readonly StartOptions? options;
+    private InternetLink? internet;
+    public bool Internet => options?.Internet == true;
+    public string Scope => Internet ? "Internet" : address.ToString();
+    public int Minutes => options?.Minutes ?? 480;
+    private readonly Dictionary<string,(string Text, DateTimeOffset Until)> challenges = new();
     public const int DefaultPort = 47931;
     private readonly WebApplication server;
     private readonly Func<string, string, Task<bool>> consent;
@@ -59,23 +66,23 @@ public sealed class Session : IAsyncDisposable
     public int Port { get; private set; }
     public Client[] Clients => clients.Values.OrderBy(c => c.Expires).ToArray();
     public Hardware Monitor => stats;
-    public Session(IPAddress ip, NetworkInterface? nic, string folder, string temporary, Func<string, string, Task<bool>> consent, Action<string> log, Action<string, string> receive, int port = DefaultPort)
+    public Session(IPAddress ip, NetworkInterface? nic, string folder, string temporary, Func<string, string, Task<bool>> consent, Action<string> log, Action<string, string> receive, int port = DefaultPort, StartOptions? settings = null)
     {
         address = ip; stats = new(nic); root = folder; cache = temporary; this.receive = receive;
         this.consent = consent; this.log = log;
         Outbox = new(folder, cache, log);
-        using var keyPair = RSA.Create(2048);
-        var cert = new CertificateRequest("CN=DeskPilot", keyPair, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddIpAddress(ip); cert.CertificateExtensions.Add(names.Build());
-        cert.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        cert.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
-        // Schannel needs a provider-backed private key. This temporary key is removed on disposal.
-        using var generated = cert.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(2));
-        string pass = Secret();
-        byte[] pfx = generated.Export(X509ContentType.Pfx, pass);
-        try { certificate = new X509Certificate2(pfx, pass, X509KeyStorageFlags.UserKeySet); }
-        finally { CryptographicOperations.ZeroMemory(pfx); }
+        options = settings;
+        if (Internet && (!ip.Equals(IPAddress.Loopback) || port != 0)) throw new ArgumentException("Internet mode needs an isolated local listener.");
+        if (!DeviceStore.Durations.Contains(Minutes)) throw new ArgumentOutOfRangeException(nameof(settings));
+        if (settings == null)
+        {
+            using var generated = DeviceStore.CreateCertificate(ip);
+            string pass = Secret();
+            byte[] pfx = generated.Export(X509ContentType.Pfx, pass);
+            try { certificate = new X509Certificate2(pfx, pass, X509KeyStorageFlags.UserKeySet); }
+            finally { CryptographicOperations.ZeroMemory(pfx); }
+        }
+        else certificate = settings.Store.GetCertificate(Scope, ip);
         Pin = Convert.ToHexString(SHA256.HashData(certificate.RawData)).ToLowerInvariant();
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = Array.Empty<string>(), ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -94,6 +101,12 @@ public sealed class Session : IAsyncDisposable
     {
         await server.StartAsync();
         Port = new Uri(server.Urls.First()).Port;
+        if (Internet)
+        {
+            var seed = options!.Store.Seed;
+            try { internet = await InternetLink.StartAsync(seed, Port); }
+            finally { CryptographicOperations.ZeroMemory(seed); }
+        }
         Rotate();
     }
     public void Rotate()
@@ -102,7 +115,8 @@ public sealed class Session : IAsyncDisposable
         {
             key = Secret();
             Until = DateTimeOffset.UtcNow.AddMinutes(10);
-            Invite = $"deskpilot://pair?ip={address}&port={Port}&pin={Pin}&key={key}";
+            Invite = $"deskpilot://pair?ip={address}&port={(Internet ? DefaultPort : Port)}&pin={Pin}&key={key}" +
+                (internet == null ? "" : "&peer=" + internet.Peer);
         }
     }
     public void CancelInvite()
@@ -111,6 +125,20 @@ public sealed class Session : IAsyncDisposable
     }
     public void Revoke(Client c)
     {
+        if (c.DeviceId != null) Forget(c.DeviceId);
+        else Disconnect(c);
+    }
+    public void Forget(string id)
+    {
+        lock (gate)
+        {
+            options?.Store.Remove(id);
+            challenges.Remove(id);
+            foreach (var client in Clients.Where(item => item.DeviceId == id)) Disconnect(client);
+        }
+    }
+    private void Disconnect(Client c)
+    {
         if (!clients.TryRemove(c.Token, out _)) return;
         c.Ended.Cancel();
         _ = c.Inbox.CloseAsync();
@@ -118,7 +146,7 @@ public sealed class Session : IAsyncDisposable
     }
     public void Expire()
     {
-        foreach (var c in Clients) if (c.Expires <= DateTimeOffset.UtcNow) Revoke(c);
+        foreach (var c in Clients) if (c.Expires <= DateTimeOffset.UtcNow) Disconnect(c);
         if (Until <= DateTimeOffset.UtcNow && Invite.Length > 0) CancelInvite();
     }
     static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
@@ -126,6 +154,7 @@ public sealed class Session : IAsyncDisposable
     public bool Available => stopped == 0 && !Locked && Volatile.Read(ref confirming) == 0;
     private async Task<IResult> Pair(PairRequest req, HttpContext ctx)
     {
+        if (req.PublicKey != null && (options == null || !DeviceStore.ValidKey(req.PublicKey))) return Results.BadRequest();
         if (req.Key?.Length != 64 || req.Code == null || !Regex.IsMatch(req.Code, "^[0-9]{6}$")) return Results.BadRequest();
         if (!Available || clients.Count >= 4) return Results.StatusCode(409);
         lock (gate)
@@ -141,20 +170,70 @@ public sealed class Session : IAsyncDisposable
             if (name.Length == 0) name = "Android";
             name = name[..Math.Min(name.Length, 40)];
             log("Pairing request received from " + name + ". Compare the six digits on both devices.");
-            bool yes = await consent("Pair " + name + "?", "Match this number on your phone before approving.\n\n" + req.Code +
-                "\n\nThis phone will have the enabled permissions for up to 8 hours, or until you stop sharing.");
+            bool trusted = req.PublicKey != null;
+            string details = trusted
+                ? "Trust this phone for 30 days? It can start new sessions without another code while you are sharing on this connection. Use Forget to revoke access."
+                : "This is a one-time session. To return later, the phone will need a new code.";
+            bool yes = await consent((trusted ? "Trust " : "Pair ") + name + "?",
+                "Check that both devices show the same number.\n\n" + req.Code +
+                "\n\n" + details + "\n\nSession limit  ·  " + DurationLabel(Minutes) + "\nConnection  ·  " + Scope);
             if (!yes || stopped != 0 || Locked || ctx.RequestAborted.IsCancellationRequested)
             {
                 log("Pairing ended. Use New pairing code to try again.");
                 return Results.StatusCode(403);
             }
-            var c = new Client { Name = name, Token = Secret(), Expires = DateTimeOffset.UtcNow.AddHours(8), Inbox = new(root, cache, log) };
-            clients[c.Token] = c;
-            log("Paired " + name);
-            return Results.Ok(new PairReply(c.Token, Environment.MachineName, c.Expires.ToUnixTimeMilliseconds()));
+            lock (gate)
+            {
+                if (stopped != 0 || Locked || clients.Count >= 4) return Results.Conflict();
+                var entry = trusted ? options!.Store.Trust(name, Scope, req.PublicKey!) : null;
+                log((trusted ? "Trusted and paired " : "Paired ") + name);
+                return Issue(name, entry);
+            }
         }
         finally { Interlocked.Exchange(ref confirming, 0); }
     }
+    public static string DurationLabel(int minutes) => minutes < 60 ? minutes + " minutes" :
+        minutes == 60 ? "1 hour" : minutes < 1440 ? (minutes / 60) + " hours" :
+        minutes == 1440 ? "1 day" : (minutes / 1440) + " days";
+    private IResult Issue(string name, TrustedDevice? entry)
+    {
+        var expiry = DateTimeOffset.UtcNow.AddMinutes(Minutes);
+        if (entry != null && entry.Until < expiry) expiry = entry.Until;
+        var c = new Client { Name = name, Token = Secret(), Expires = expiry, DeviceId = entry?.Id, Inbox = new(root, cache, log) };
+        clients[c.Token] = c;
+        return Results.Ok(new PairReply(c.Token, Environment.MachineName, expiry.ToUnixTimeMilliseconds(), entry?.Id, entry?.Until.ToUnixTimeMilliseconds() ?? 0));
+    }
+    private TrustedDevice? FindDevice(string? id) =>
+        id?.Length == 32 ? options?.Store.Devices.FirstOrDefault(x => x.Id == id && x.Scope == Scope) : null;
+
+    private IResult Challenge(ChallengeRequest request)
+    {
+        lock (gate)
+        {
+            if (!Available) return Results.Conflict();
+            var entry = FindDevice(request.Id);
+            if (entry == null) return Results.Unauthorized();
+            string challenge = "DeskPilot-v2/" + Pin + "/" + entry.Id + "/" + Secret();
+            challenges[entry.Id] = (challenge, DateTimeOffset.UtcNow.AddSeconds(60));
+            return Results.Ok(new { challenge });
+        }
+    }
+
+    private IResult Resume(ReconnectRequest request)
+    {
+        lock (gate)
+        {
+            if (!Available) return Results.Conflict();
+            var entry = FindDevice(request.Id);
+            if (entry == null || !challenges.Remove(entry.Id, out var challenge) || challenge.Until <= DateTimeOffset.UtcNow ||
+                !DeviceStore.Verify(entry, challenge.Text, request.Signature)) return Results.Unauthorized();
+            foreach (var old in Clients.Where(c => c.DeviceId == entry.Id)) Disconnect(old);
+            if (clients.Count >= 4) return Results.Conflict();
+            log("Trusted phone reconnected · " + entry.Name);
+            return Issue(entry.Name, entry);
+        }
+    }
+
     static Client Who(HttpContext ctx) => (Client)ctx.Items["client"]!;
     void Routes()
     {
@@ -162,7 +241,7 @@ public sealed class Session : IAsyncDisposable
         {
             ctx.Response.Headers.CacheControl = "no-store";
             if (ctx.Request.Headers.ContainsKey("Origin") || stopped != 0) { ctx.Response.StatusCode = 403; return; }
-            if (!ctx.Request.Path.Equals("/pair"))
+            if (!ctx.Request.Path.Equals("/pair") && !ctx.Request.Path.Equals("/trusted/challenge") && !ctx.Request.Path.Equals("/trusted/resume"))
             {
                 var auth = ctx.Request.Headers.Authorization.ToString();
                 if (auth.Length != 71 || !auth.StartsWith("Bearer ", StringComparison.Ordinal) || !clients.TryGetValue(auth[7..], out var client) || !Connected(client))
@@ -187,6 +266,9 @@ public sealed class Session : IAsyncDisposable
             }
         });
         server.MapPost("/pair", Pair);
+        server.MapPost("/trusted/challenge", Challenge);
+        server.MapPost("/trusted/resume", Resume);
+        server.MapPost("/end", (HttpContext h) => { Disconnect(Who(h)); return Results.Ok(new { ok = true }); });
         server.MapPost("/leave", (HttpContext h) => { Revoke(Who(h)); return Results.Ok(new { ok = true }); });
         server.MapGet("/state", (HttpContext h) =>
         {
@@ -264,6 +346,7 @@ public sealed class Session : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref stopped, 1) != 0) return;
+        internet?.Dispose();
         CancelInvite();
         var all = Clients;
         clients.Clear();

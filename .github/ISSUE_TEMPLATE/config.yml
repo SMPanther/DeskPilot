@@ -5,4 +5,4 @@ contact_links:
     about: Report sensitive issues directly to the maintainer.
   - name: Setup and troubleshooting
     url: https://github.com/SMPanther/DeskPilot/blob/main/docs/USER_GUIDE.md
-    about: Check pairing, private VPN setup, permissions and file transfers.
+    about: Check pairing, Internet mode, permissions and file transfers.

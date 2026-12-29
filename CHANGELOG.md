@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.0](https://github.com/SMPanther/DeskPilot/releases/tag/v2.0.0)
+
+- Use Internet mode to connect across networks without a VPN. The built-in Iroh engine supports direct connections and encrypted relay fallback. Public relays are a beta dependency. Local network remains the default.
+- Remember a phone for 30 days with explicit approval on Windows. Reconnect using a device key, review the expiry and forget trusted phones from Windows.
+- Choose a session duration between 15 minutes and 7 days. Windows remembers the selection. Stop sharing at any time.
+- Add Windows and Android tests for trust, reconnection and file transfers. Build native libraries for all four Android architectures in CI.
+
+Update both apps and pair again for Internet and trusted access. Read the [upgrade and connection guide](docs/USER_GUIDE.md#trusted-phones-and-duration).
+
 ## [1.0.1](https://github.com/SMPanther/DeskPilot/releases/tag/v1.0.1)
 
 - Prefer Wi-Fi and Ethernet with a gateway over virtual host-only adapters. Keep private VPN addresses selectable.

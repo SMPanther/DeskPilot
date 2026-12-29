@@ -21,3 +21,8 @@ updates:
     groups:
       android-minor:
         update-types: [minor, patch]
+  - package-ecosystem: cargo
+    directory: /Link
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

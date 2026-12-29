@@ -81,7 +81,7 @@
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock Style="{StaticResource Hint}" Margin="10,0" Text="WINDOWS HOST" FontSize="11" FontWeight="SemiBold"/>
       <TextBlock Margin="10,6,2,3" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" x:Name="Machine"/>
-      <TextBlock Margin="10,0" Style="{StaticResource Hint}" Text="DeskPilot  1.0.1"/>
+      <TextBlock Margin="10,0" Style="{StaticResource Hint}" Text="DeskPilot  2.0"/>
     </StackPanel>
     <StackPanel x:Name="MenuButtons">
      <Button Tag="0" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" Style="{StaticResource Symbol}"/><TextBlock Text="Overview"/></StackPanel></Button>
@@ -89,6 +89,7 @@
      <Button Tag="2" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C8;" Style="{StaticResource Symbol}"/><TextBlock Text="Clipboard"/></StackPanel></Button>
      <Button Tag="3" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" Style="{StaticResource Symbol}"/><TextBlock Text="Activity"/></StackPanel></Button>
      <Button Tag="4" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE897;" Style="{StaticResource Symbol}"/><TextBlock Text="Connection"/></StackPanel></Button>
+     <Button Tag="5" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE73E;" Style="{StaticResource Symbol}"/><TextBlock Text="Trusted phones"/></StackPanel></Button>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -111,7 +112,11 @@
        <StackPanel>
         <TextBlock x:Name="PairHeader" Text="Connect your phone" Style="{StaticResource Heading}"/>
         <TextBlock x:Name="Guide" Text="Choose the network your phone can reach." Margin="0,5,0,0" Style="{StaticResource Hint}"/>
-        <Grid Height="212">
+        <UniformGrid Columns="2" Margin="0,10,0,0" x:Name="Modes">
+          <Button x:Name="LocalButton" Background="#334D85" Content="Local network" Click="LocalMode" Margin="0,0,4,0"/>
+          <Button x:Name="InternetButton" Content="Internet  ·  Beta" Click="InternetMode" Margin="4,0,0,0"/>
+        </UniformGrid>
+        <Grid Height="218">
          <Viewbox x:Name="Illustration" MaxWidth="300" MaxHeight="184">
           <Canvas Width="300" Height="180">
             <Ellipse Fill="#1E3155" Width="164" Height="164" Canvas.Left="70" Canvas.Top="9"/>
@@ -129,9 +134,12 @@
             <Path Stroke="#9DBBFF" StrokeThickness="2" Data="M255,48 h14 M262,41 v14 M57,21 h10 M62,16 v10"/>
           </Canvas>
          </Viewbox>
-         <Image Width="196" Height="196" x:Name="Qr" RenderOptions.BitmapScalingMode="NearestNeighbor" Visibility="Collapsed"/>
+         <Image Width="212" Height="212" x:Name="Qr" RenderOptions.BitmapScalingMode="NearestNeighbor" Visibility="Collapsed"/>
         </Grid>
         <ComboBox x:Name="Networks" FontSize="13" Padding="8,6" Margin="0,0,0,10" VerticalContentAlignment="Center" AutomationProperties.Name="Network"/>
+        <Border x:Name="InternetNote" Visibility="Collapsed" Background="#0D192E" CornerRadius="9" Margin="0,0,0,10" Padding="10,7">
+          <TextBlock Style="{StaticResource Hint}" Foreground="#8BDFC9" Text="Direct connection or Iroh public relay. Speeds vary."/>
+        </Border>
         <Button x:Name="StartButton" Background="#4C67EE" Content="Start pairing" Click="Start"/>
        </StackPanel>
       </Border>
@@ -144,7 +152,13 @@
         <CheckBox x:Name="FileCheck" Content="BlinkDrop transfers" IsChecked="True"/>
         <CheckBox x:Name="NoteCheck" Content="Send text &amp; links" IsChecked="True"/>
         <CheckBox x:Name="PowerCheck" Content="Power requests"/>
-        <TextBlock Text="Power actions always require confirmation on this PC." Margin="0,12,0,0" Style="{StaticResource Hint}"/>
+        <TextBlock Text="Power actions require approval on this PC." Margin="0,7,0,0" Style="{StaticResource Hint}"/>
+        <Border BorderBrush="#30415C" BorderThickness="0,1,0,0" Margin="0,15,0,0" Padding="0,12,0,0">
+         <StackPanel>
+          <TextBlock Text="Session duration" FontWeight="SemiBold" Margin="0,0,0,8"/>
+          <ComboBox x:Name="Duration" FontSize="14" AutomationProperties.Name="Session duration"/>
+         </StackPanel>
+        </Border>
       </StackPanel></Border>
      </Grid>
      <Border Style="{StaticResource Card}" Margin="0,17,0,0">
@@ -152,6 +166,7 @@
        <DockPanel><TextBlock DockPanel.Dock="Right" x:Name="Vitals" Foreground="{StaticResource Mint}"/><TextBlock Text="Paired devices" Style="{StaticResource Heading}"/></DockPanel>
        <TextBlock x:Name="NoDevices" Style="{StaticResource Hint}" Text="No devices paired. Approve a matching code on this PC to allow access." Margin="0,13,0,0"/>
        <StackPanel x:Name="DeviceList"/>
+
       </StackPanel>
      </Border>
     </StackPanel>
@@ -190,15 +205,27 @@
     <Border Style="{StaticResource Card}"><StackPanel>
      <TextBlock Style="{StaticResource Heading}" Text="Choose how you connect"/>
      <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="In Overview, select the Wi-Fi, Ethernet or hotspot address that your phone can reach. Avoid host-only adapters such as VirtualBox. To change the address, stop sharing first, then start pairing and scan the new code. If Windows prompts you, allow DeskPilot on your trusted private network."/>
-     <TextBlock Style="{StaticResource Hint}" Text="Away from home, connect both devices to the same private VPN, such as Tailscale. Select the VPN address on this PC and pair before leaving. Keep the PC awake and DeskPilot open. Do not forward the port to the public internet."/>
+     <TextBlock Style="{StaticResource Hint}" Text="For mobile data or another network, choose Internet here and scan its code on Android. Keep the computer awake and sharing on. Iroh uses public discovery and may relay encrypted traffic. This beta depends on relay availability. Do not forward a port."/>
      <Button Click="Refresh" Margin="0,18,0,0" Content="Refresh network list" HorizontalAlignment="Left"/>
     </StackPanel></Border>
     <Border Style="{StaticResource Card}" Margin="0,17,0,0"><StackPanel>
      <TextBlock Style="{StaticResource Heading}" Text="Pair without a camera"/>
      <TextBlock Style="{StaticResource Hint}" Margin="0,12" Text="Start pairing first. Paste the invitation into the Android app and compare the six-digit code before approving. Invitations are single use and expire after 10 minutes. Keep this invitation private."/>
      <Button Content="Copy active invitation" HorizontalAlignment="Left" Click="CopyInvite"/>
-     <TextBlock Style="{StaticResource Hint}" Margin="0,18,0,0" Text="Paired sessions last up to 8 hours. Stopping sharing revokes every device. Closing DeskPilot stops the host."/>
+     <TextBlock Style="{StaticResource Hint}" Margin="0,18,0,0" Text="Choose a duration before starting. Trusted phones may request a fresh session without a new code for 30 days while sharing is running in the same mode. Local trust is tied to the same PC address. Stop sharing ends active sessions. Forget removes future trust."/>
     </StackPanel></Border>
+   </StackPanel></ScrollViewer>
+   <ScrollViewer Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel>
+     <Border Style="{StaticResource Card}" Background="#17243D"><StackPanel>
+       <TextBlock Text="Remember a phone for 30 days" Style="{StaticResource Heading}"/>
+       <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="Turn on Trust this phone in Android before you scan. Approve the matching number on Windows. Each reconnect uses your current permissions and session duration."/>
+       <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Reconnecting requires sharing in the same mode. Local devices use the original PC address. Forget immediately disconnects a phone and removes its trust."/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Card}" Margin="0,17,0,0"><StackPanel>
+       <TextBlock Text="Trusted devices" Style="{StaticResource Heading}"/>
+       <TextBlock x:Name="TrustHint" Text="No trusted devices yet." Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+       <StackPanel x:Name="TrustedList"/>
+     </StackPanel></Border>
    </StackPanel></ScrollViewer>
    </Grid>
    <TextBlock Grid.Row="2" x:Name="Foot" Text="Your PC is private until you start pairing and approve a device." TextTrimming="CharacterEllipsis" Margin="0,15,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>

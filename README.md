@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">DeskPilot</h1>
 <p align="center">
-  Control Windows from Android. Move files in either direction with <strong>BlinkDrop</strong>.
+  Control Windows from Android over Wi-Fi or the internet. Move files in either direction with <strong>BlinkDrop</strong>.
 </p>
 <p align="center">
   <a href="https://github.com/SMPanther/DeskPilot/actions/workflows/ci.yml"><img src="https://github.com/SMPanther/DeskPilot/actions/workflows/ci.yml/badge.svg" alt="Build and test"></a>
@@ -35,14 +35,16 @@ You need both apps. Start DeskPilot on the PC and use your phone to scan the pai
 
 ## Pair your phone
 
-1. Open the Windows app and select the Wi-Fi, Ethernet, hotspot or private VPN address your phone can reach.
-2. Select **Start pairing** on the PC. In the Android app, tap **Scan pairing code**.
-3. Compare the six digits on both devices before approving. Enable only the permissions you need in **Overview**.
-4. Open **Remote** for desktop controls or **BlinkDrop** to send and receive files. Click **Stop sharing** on Windows when you finish.
+1. Install 2.0 on both devices. On Windows choose **Local network** for home Wi-Fi or **Internet · Beta** for another network or mobile data.
+2. Pick **Session duration** and click **Start pairing**. Confirm the Internet prompt if shown.
+3. On Android leave trust off for a single session, or select **Trust this phone for 30 days**. Tap **Scan pairing code**.
+4. Compare the six digits and approve the request on Windows. Enable only the permissions you need in **Overview**.
 
-**No approval window?** In Windows Overview, click **Stop sharing**, select the Wi-Fi or Ethernet adapter your phone can reach and start pairing again. Scan the new code. [Troubleshoot pairing](docs/USER_GUIDE.md#no-approval-appears-on-the-pc).
+**Away from home?** Pair in Internet mode before leaving. Keep the PC awake with sharing on. Internet mode uses [Iroh](https://docs.iroh.computer/add-a-relay) for discovery and encrypted connections. Direct connections can fall back to public test relays. Availability and speed vary, especially for screen sharing and large files. No VPN, account or port forwarding is needed. See [networks and privacy](docs/PRIVACY.md).
 
-**Away from home?** Connect both devices to the same private VPN, select the VPN address on Windows, then pair before leaving. Keep the PC awake and DeskPilot open. Each pairing lasts up to eight hours. See the [connection guide](docs/USER_GUIDE.md#networks).
+**Returning to a PC?** Choose **Reconnect** on a trusted phone while the PC is sharing in the same mode and unlocked. Change session lengths from 15 minutes to 7 days before starting sharing. **Stop sharing** ends all sessions. **Trusted phones → Forget** removes a phone’s ability to reconnect.
+
+**No approval window?** Scan a fresh code for the selected mode. For Local network, check that you selected the right Wi-Fi or Ethernet adapter. [Troubleshoot pairing](docs/USER_GUIDE.md#no-approval-appears-on-the-pc).
 
 ## What you can do
 
@@ -56,7 +58,7 @@ You need both apps. Start DeskPilot on the PC and use your phone to scan the pai
 
 The Windows permission switches apply to every paired phone. Desktop viewing, input, audio and power requests start disabled. BlinkDrop and text sharing are enabled after approval. **Input access lets someone operate applications on your unlocked PC.** Pair only devices you trust. Revoke individual phones from Overview.
 
-The first release was checked with a local Windows host, Android protocol tests and simulated phone layouts. Physical-device camera pairing, live input, streaming audio and cross-network VPN connections still need field testing.
+The 2.0 tests covered local and relay-only connections with a Windows host, the Android protocol client, generated files and simulated phone layouts. Physical Android camera pairing, live input, audio and mobile network changes still need field testing.
 
 ## Guides and support
 

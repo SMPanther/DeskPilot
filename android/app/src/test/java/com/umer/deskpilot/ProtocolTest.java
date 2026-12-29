@@ -23,6 +23,15 @@ public class ProtocolTest {
   }
 
   @Test
+  public void internetInvite() throws Exception {
+    String peer = "a".repeat(64);
+    String local = example.replace("192.168.1.44", "127.0.0.1");
+    assertEquals(peer, PilotClient.Invitation.parse(local + "&peer=" + peer).peer());
+    assertThrows(IOException.class, () -> PilotClient.Invitation.parse(example + "&peer=" + peer));
+    assertThrows(IOException.class, () -> PilotClient.Invitation.parse(local + "&peer=no"));
+  }
+
+  @Test
   public void invalidInputs() {
     for (String issue :
         new String[] {
@@ -60,8 +69,17 @@ public class ProtocolTest {
     assertEquals(0, sent.get());
     other.close();
     var api = new PilotClient(pairing);
+    var keys = java.security.KeyPairGenerator.getInstance("EC");
+    keys.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+    var pair = keys.generateKeyPair();
+    api.requestedKey = java.util.Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
     api.login(pairing.key(), "Android integration", "806502", sent::incrementAndGet);
     assertEquals(1, sent.get());
+    assertTrue(api.trusted());
+    String original = api.token;
+    api.post("/end", PilotClient.object());
+    api.resume(pair.getPrivate());
+    assertNotEquals(original, api.token);
     var state = api.get("/state");
     assertTrue(state.getJSONObject("rights").getBoolean("files"));
     assertFalse(state.getJSONObject("rights").getBoolean("input"));
