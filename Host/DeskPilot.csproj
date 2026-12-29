@@ -17,7 +17,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="QRCoder" Version="1.7.0"/>
+    <PackageReference Include="QRCoder" Version="1.10.0"/>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1"/>
     <EmbeddedResource Include="../Link/target/release/deskpilot_link.dll" LogicalName="DeskPilot.Internet.dll" Condition="Exists('../Link/target/release/deskpilot_link.dll')" />
   </ItemGroup>
