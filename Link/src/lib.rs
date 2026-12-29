@@ -185,6 +185,44 @@ pub extern "C" fn dp_stop(handle: u64) {
     }
 }
 
+// Use Android's active network DNS configuration, including cellular networks
+// that block external DNS. Retain one global Application reference per process.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_com_umer_deskpilot_InternetLink_configure(
+    env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    application: jni::objects::JObject,
+) -> jni::sys::jboolean {
+    static READY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if application.is_null() {
+        return jni::sys::JNI_FALSE;
+    }
+    let configured = READY.get_or_init(|| {
+        let Ok(vm) = env.get_java_vm() else {
+            return false;
+        };
+        let Ok(context) = env.new_global_ref(application) else {
+            return false;
+        };
+        // SAFETY: JavaVM is process-wide, and the global Application reference
+        // is intentionally kept alive until process exit, as required by Iroh.
+        let context = Box::leak(Box::new(context));
+        unsafe {
+            iroh::dns::install_android_jni_context(
+                vm.get_java_vm_pointer().cast(),
+                context.as_obj().as_raw().cast(),
+            );
+        }
+        true
+    });
+    if *configured {
+        jni::sys::JNI_TRUE
+    } else {
+        jni::sys::JNI_FALSE
+    }
+}
+
 // Pass the public endpoint ID as four Java longs. No JNI objects or pointers are retained.
 #[cfg(target_os = "android")]
 #[no_mangle]

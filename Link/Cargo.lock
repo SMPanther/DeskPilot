@@ -460,6 +460,7 @@ version = "2.0.0"
 dependencies = [
  "hex",
  "iroh",
+ "jni 0.21.1",
  "tokio",
 ]
 

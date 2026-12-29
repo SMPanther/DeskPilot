@@ -7,12 +7,17 @@ import java.nio.ByteBuffer;
 final class InternetLink implements AutoCloseable {
   private long handle;
 
+  private static native boolean configure(android.app.Application app);
+
   private static native long open(long a, long b, long c, long d);
 
   private static native void stop(long handle);
 
   static {
     System.loadLibrary("deskpilot_link");
+    if (!configure(DeskPilotApp.instance())) {
+      throw new UnsatisfiedLinkError("Could not initialize network settings");
+    }
   }
 
   synchronized int port(String peer) throws IOException {

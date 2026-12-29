@@ -74,5 +74,23 @@ jobs:
         run: echo '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"'
+      - name: Prepare pinned Robolectric SDKs
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/robolectric"
+          mkdir -p "$dir"
+          fetch_sdk() {
+            file="android-all-instrumented-$1.jar"
+            for mirror in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2 https://repo1.maven.org/maven2; do
+              if curl -fsSL --retry 2 --max-time 120 "$mirror/org/robolectric/android-all-instrumented/$1/$file" -o "$dir/$file" &&
+                 echo "$2  $dir/$file" | sha256sum --check; then
+                return 0
+              fi
+            done
+            return 1
+          }
+          fetch_sdk 14-robolectric-10818077-i7 3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701
+          fetch_sdk 15-robolectric-12650502-i7 33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          echo "ROBOLECTRIC_SDK_DIR=$dir" >> "$GITHUB_ENV"
       - name: Test layouts and protocol, lint and assemble
         run: ./gradlew --no-daemon --console=plain testDebugUnitTest lintDebug assembleRelease

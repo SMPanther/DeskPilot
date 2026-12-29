@@ -9,7 +9,17 @@ public static class Program
     public static int Main(string[] args)
     {
         var app = new Application();
-        if (!args.Contains("--preview")) return app.Run(new MainWindow());
+        if (!args.Contains("--preview"))
+        {
+            // A second window must not continue serving a stale list of trusted devices.
+            using var owner = new Mutex(false, @"Local\DeskPilotHost-" + System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value, out bool created);
+            if (!created)
+            {
+                MessageBox.Show("DeskPilot is already open. Use the existing window to manage sharing and trusted phones.", "DeskPilot");
+                return 0;
+            }
+            return app.Run(new MainWindow());
+        }
         try
         {
             Directory.CreateDirectory("docs");

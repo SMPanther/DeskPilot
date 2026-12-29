@@ -20,7 +20,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource work = new();
     private Session? session;
     private DeviceStore? store;
-    private bool online, starting;
+    private bool online, starting, desktopLocked;
     private string previousTrust = "";
     private bool closing, busy;
     private string lastClients = "", lastInvite = "";
@@ -138,10 +138,14 @@ public partial class MainWindow : Window
             host = new Session(online ? IPAddress.Loopback : selection!.Address, online ? null : selection!.Adapter,
                 inbox, cache, Prompt, Log, OnNote, online ? 0 : Session.DefaultPort,
                 new StartOptions(store, online, store.Minutes));
+            // Keep requests gated until the UI applies the selected permissions and current lock state.
+            host.Locked = true;
             await host.StartAsync();
             if (closing) { await host.DisposeAsync(); return; }
             session = host;
             ChangeRights(this, new RoutedEventArgs());
+            host.Locked = desktopLocked;
+            if (desktopLocked) host.CancelInvite();
             Networks.IsEnabled = false;
             Log(online ? "Internet sharing on. Scan this code in DeskPilot 2.0 or reconnect a trusted phone." : "Listening on " + selection!.Address + " · TCP " + host.Port + ". To switch networks, stop sharing first.");
             RenderFiles(); Update();
@@ -156,12 +160,17 @@ public partial class MainWindow : Window
     }
     void Switch(object sender, SessionSwitchEventArgs e)
     {
-        if (session is not { } host) return;
         if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.RemoteDisconnect)
+            desktopLocked = true;
+        else if (e.Reason == SessionSwitchReason.SessionUnlock)
+            desktopLocked = false;
+        else return;
+        if (session is not { } host) return;
+        if (desktopLocked)
         {
             host.Locked = true; host.CancelInvite(); Log("Screen, sound and control paused while locked.");
         }
-        if (e.Reason == SessionSwitchReason.SessionUnlock) { host.Locked = false; Log("Desktop unlocked."); }
+        else { host.Locked = false; Log("Desktop unlocked."); }
     }
     async void Stop(object sender, RoutedEventArgs e) => await ShutdownHost();
     async Task ShutdownHost()

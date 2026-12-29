@@ -92,6 +92,17 @@ public class LayoutTest {
           if (index == 3) assertEquals("Shared sample", activity.receiveNote.getText().toString());
         }
       }
+      assertSame(activity.getApplication(), DeskPilotApp.instance());
+      pc.deviceId = "d".repeat(32);
+      pc.trustedUntil = System.currentTimeMillis() + 3600000;
+      pc.expires = 0;
+      activity.openPage(0);
+      assertEquals(View.GONE, activity.nav.getVisibility());
+      assertEquals("Session ended", activity.indicator.getText().toString());
+      assertTrue(pc.trusted());
+      pc.expires = System.currentTimeMillis() + 300000;
+      activity.openPage(0);
+      assertEquals(View.VISIBLE, activity.nav.getVisibility());
       pc.close();
     }
   }

@@ -17,6 +17,10 @@ android {
         unitTests.includeAndroidResources = true
         unitTests.all {
             maxHeapSize = '448m'
+            if (System.getenv("ROBOLECTRIC_SDK_DIR")) {
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', System.getenv("ROBOLECTRIC_SDK_DIR")
+            }
             systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
         }
     }
